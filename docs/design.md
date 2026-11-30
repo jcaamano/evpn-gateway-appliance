@@ -11,7 +11,7 @@ in AWS as if they were on the same switch.
 
 | Component | What It Is |
 | --- | --- |
-| **Ansible collection** | 6 roles + 5 playbooks. Provisions AWS, deploys EVPN, validates, tears down. |
+| **Ansible collection** | Provisions AWS, deploys EVPN, validates, tears down. |
 | **bootc appliance image** | CentOS Stream 9 image with FRR, WireGuard, exporters baked in. Outputs qcow2 (on-prem) or AMI (AWS). |
 
 ### Architecture Summary
@@ -522,16 +522,15 @@ ansible/
 ├── playbooks/
 │   ├── provision-aws.yml      ← create AWS infra from scratch
 │   ├── deploy.yml             ← configure EVPN (idempotent)
-│   ├── health-check.yml       ← validate end-to-end
+│   ├── health_check.yml       ← relay + appliance health checks
 │   ├── teardown.yml           ← remove EVPN config
 │   └── teardown-aws.yml       ← destroy AWS infrastructure
 └── roles/
     ├── evpn_aws_infra/        ← VPCs, TGW, EC2, SGs, routes
-    ├── evpn_cloud_infra/      ← WireGuard + FRR relay
-    ├── evpn_cloud_workload/   ← VXLAN bridges + FRR VTEP
-    ├── evpn_onprem_appliance/ ← VLANs + VXLAN + FRR VTEP
-    ├── evpn_monitoring/       ← frr-metrics + node_exporter
-    └── evpn_health_check/     ← 16 automated checks
+    ├── evpn_cloud_infra/      ← WireGuard + FRR relay + health_check entry point
+    ├── evpn_onprem_appliance/ ← VLANs + VXLAN + FRR VTEP + health_check entry point
+    ├── evpn_frr/              ← shared FRR configuration reconciliation
+    └── evpn_monitoring/       ← frr-metrics + node_exporter
 ```
 
 `evpn_onprem_appliance` and `evpn_cloud_infra` check their own inputs: `meta/argument_specs.yml`
@@ -548,7 +547,7 @@ scoped to the values the role consumes.
 ```bash
 ansible-playbook playbooks/provision-aws.yml   # VPCs, TGW, EC2 (~5 min)
 ansible-playbook playbooks/deploy.yml          # EVPN overlay (~3 min)
-ansible-playbook playbooks/health-check.yml    # Validate (~1 min)
+ansible-playbook playbooks/health_check.yml    # Validate (~1 min)
 ```
 
 ### Day-2: Add a VLAN
@@ -617,7 +616,10 @@ failover is ~150ms.
 
 ## 8. Health Checks
 
-The `evpn_health_check` role runs 16 automated checks across all 3 hosts:
+The production `health_check.yml` playbook calls the `health_check` task entry
+points of `evpn_cloud_infra` and `evpn_onprem_appliance`. Deployment imports
+the same playbook after both sides are configured and the convergence wait.
+The checks do not change managed-host configuration.
 
 **Infra router:**
 
@@ -629,32 +631,28 @@ The `evpn_health_check` role runs 16 automated checks across all 3 hosts:
 - EVPN prefixes relayed from workload (pfxRcd > 0)
 - No VXLAN interfaces exist (confirms relay-only role)
 
-**Workload router:**
-
-- FRR container running
-- BGP session to infra is Established
-- Each VNI has ≥ 1 remote VTEP
-- Ping to on-prem gateway succeeds per stretch
-
 **On-prem appliance:**
 
 - FRR container running
 - WireGuard interface up (if tunnel.type == wireguard)
 - BGP session to infra is Established
 - Each VNI has ≥ 1 remote VTEP
-- Ping to cloud gateway succeeds per stretch
-- Simulated VMs can ping cloud gateways (if trunk_interface == simulate)
-- VLAN isolation: VM on VLAN 100 cannot reach VM on VLAN 200
+- Local Ethernet Segment operationally up (when two appliances are configured)
+
+Production workload peers are OCP-native and are not SSH-managed by these
+checks. The test collection owns standalone workload-VTEP health checks and
+simulated-host pings. VLAN isolation testing remains separate; the old
+simulated-VM isolation assertion is disabled pending the isolation-model decision.
 
 ## 9. Roadmap
 
 ### Phase 1 — MVP (Done)
 
-- Ansible collection (6 roles, 5 playbooks)
+- Ansible collection for provisioning, deployment, health checks and teardown
 - bootc appliance image (Containerfile, qcow2 build, AMI build script)
 - Multi-VLAN stretch (3 VLANs proven)
 - WireGuard dev/test tunnel (gated on `tunnel.type`)
-- Automated health checks (16 checks)
+- Automated relay and appliance health checks
 - Monitoring endpoints (frr-metrics + node_exporter)
 
 ### Phase 2 — HA + DX Partner

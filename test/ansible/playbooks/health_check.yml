@@ -1,6 +1,6 @@
 ---
 # Simulated on-prem health checks. Run by the e2e AFTER the deploy and the
-# product's own evpn_health_check, to assert the fake on-prem hosts reach the
+# product's own health_check playbook, to assert the fake on-prem hosts reach the
 # cloud gateway across the stretched fabric.
 #
 # When the workload side is the standalone VTEP, also run its workload-side
@@ -28,7 +28,7 @@
     - name: Run workload VTEP health checks
       ansible.builtin.include_role:
         name: evpn_cloud_workload
-        tasks_from: healthcheck
+        tasks_from: health_check
 
 - name: Simulated on-prem health checks
   hosts: onprem_appliances
@@ -37,7 +37,7 @@
     - name: Run simulated-VM health checks
       ansible.builtin.include_role:
         name: network.evpn_gateway_test.evpn_onprem_appliance_sim
-        tasks_from: healthcheck
+        tasks_from: health_check
 
 - name: Exercise IPsec multihoming tunnel loss and recovery
   hosts: cloud_workload

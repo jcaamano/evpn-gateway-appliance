@@ -106,3 +106,10 @@ argument_specs:
         Checks the same input contract as main, followed by the role's semantic
         assertions. Requires this role's inputs, but not a complete fabric inventory.
     options: *role_options
+  health_check:
+    short_description: Check the running relay without deploying or changing its configuration.
+    description:
+      - Checks FRR, BGP sessions, received EVPN prefixes, WireGuard when selected, and the absence of VXLAN interfaces.
+      - Uses the cloud_workload inventory peers, or discovers frr-k8s peers on the controller when that group is empty.
+      - Requires the same complete role inputs as main, even where the checks consume only a subset.
+    options: *role_options

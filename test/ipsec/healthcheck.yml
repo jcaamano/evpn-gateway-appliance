@@ -11,4 +11,4 @@
     - name: Run simulated-host health checks
       ansible.builtin.include_role:
         name: "{{ playbook_dir }}/../ansible/roles/evpn_onprem_appliance_sim"
-        tasks_from: healthcheck
+        tasks_from: health_check

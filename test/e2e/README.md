@@ -350,9 +350,12 @@ assertions (Type-2/3, BUM, isolation) and the Prow/CI job wiring (cross-repo).
 
 ## Testing plan (not yet built)
 
-**What goes where.** The collection's `evpn_health_check` role stays the *product's* own
-"is this deploy healthy" self-check (eBGP Established, expected Type-2/3 routes, stretched
-L2 pings); it ships and runs in AAP too. `pytest` (`test/e2e/tests/`) is the CI gate for
+**What goes where.** The production collection's `health_check.yml` playbook calls the
+relay and appliance roles' `health_check` entry points (FRR running, BGP Established,
+received EVPN prefixes on the relay, remote VTEPs per VNI on the appliance, and
+WireGuard or IPsec state when selected); it ships and runs in AAP too. Workload-side and
+simulated-host reachability checks stay in the test collection.
+`pytest` (`test/e2e/tests/`) is the CI gate for
 what shouldn't live in a shipped health check: negative/isolation tests, independent
 verification (don't grade a deploy by replaying its own health check), harness-only probes
 (tcpdump/scapy, MSS/MTU), and JUnit evidence mapped to the Jira criteria. pytest runs in the

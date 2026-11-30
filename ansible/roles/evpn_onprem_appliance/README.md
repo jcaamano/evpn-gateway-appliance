@@ -96,6 +96,30 @@ without; inner TCP MSS 1348 for IPv4, 1328 for IPv6, at 1388); AWS VPN does not 
 ([VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html)). There is no
 MTU/MSS/DF control yet.
 
+## Health checks
+
+Use `tasks_from: health_check` to check an already configured appliance
+without running deployment tasks. It checks the FRR container, a remote
+VTEP for each stretch's VNI (`10000 + vlan`), and transport health: the relay
+BGP session for non-IPsec transports, plus
+WireGuard handshake presence when selected. With two appliances, it also
+requires the local Ethernet Segment to be operationally up. It does not ping workloads.
+
+For `tunnel.type: ipsec`, it requires both Libreswan Child SAs and both AWS
+underlay BGP peers. `evpn_onprem_appliance_vpn_telemetry` (default true for
+`ipsec`) also runs the AWS role's read-only `vpn_status` check on the controller,
+using its AWS credentials. Set it false only in emulation; no AWS credentials
+are copied to the appliance.
+
+Health checks share the complete `main` argument spec: supply the normal
+appliance deployment inputs, including `infra_relay_host`, `trunk_interface`,
+`bgp`, and the complete `tunnel` and `stretches` dictionaries, even where the
+checks consume only a subset. See the `health_check` entry in
+[`meta/argument_specs.yml`](meta/argument_specs.yml).
+
+The public `network.evpn_gateway.health_check` playbook runs these checks
+against `onprem_appliances` and the relay checks against `cloud_infra`.
+
 ## Known limitations (tracked, not fixed by this role)
 
 - The on-prem networking (nmstate, `tasks/nm_networking.yml`) is exercised by

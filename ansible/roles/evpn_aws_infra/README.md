@@ -75,7 +75,8 @@ endpoints `UP` across N appliances. It retries for up to
 five minutes, then fails with the tunnel states. Module results containing tunnel options and customer gateway
 configuration are protected with `no_log`; checks print only per-tunnel states.
 
-For the health integration (`evpn_health_check` checks AWS telemetry by default for `ipsec`), see [`evpn_health_check`](../evpn_health_check/README.md).
+For the health integration (`evpn_onprem_appliance` checks AWS telemetry by default for `ipsec`), see
+[`evpn_onprem_appliance` health checks](../evpn_onprem_appliance/README.md#health-checks).
 
 ## Permissions
 

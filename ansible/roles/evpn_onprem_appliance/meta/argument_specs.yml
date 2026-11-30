@@ -170,3 +170,15 @@ argument_specs:
         Checks the same input contract as main, followed by the role's semantic
         assertions. Requires this role's inputs, but not a complete fabric inventory.
     options: *role_options
+  health_check:
+    short_description: Check the running appliance without deploying or changing its configuration.
+    description:
+      - Checks FRR, remote VTEPs per VNI, Ethernet Segment readiness for a multihomed pair, and transport health.
+      - For IPsec, requires both Child SAs and both AWS underlay BGP peers; optionally checks AWS VPN telemetry on the controller.
+      - For other transports, checks the relay BGP session and WireGuard when selected.
+      - Requires the same complete role inputs as main, even where the checks consume only a subset.
+    options:
+      <<: *role_options
+      evpn_onprem_appliance_vpn_telemetry:
+        type: bool
+        description: Check AWS VgwTelemetry on the controller; defaults to true for ipsec, false for other transports. Disable only in emulation.

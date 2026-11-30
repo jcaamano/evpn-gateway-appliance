@@ -136,7 +136,7 @@ IPv4 VXLAN costs 50 bytes: workload MTU 1388; inner TCP MSS 1348 (IPv4), 1328 (I
 Provisioning in #52 reads back both tunnels' [TunnelOptionSet via DescribeVpnConnections](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VpnConnectionOptions.html) and asserts the pinned fields;
 the AWS canary reads negotiated algorithms via [GetActiveVpnTunnelStatus](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetActiveVpnTunnelStatus.html) and checks the negotiated SHA2-256 PRF on the CGW (the API has no PRF field; record what `phase1IntegrityAlgorithm` reports for AES-GCM).
 Deploy in #52 hands off both tunnels' outside addresses, inside /30s, ASNs and PSKs in memory under `no_log`, and its IPsec e2e run fails if a test key appears in playbook output (AC2).
-Health checks assert both Child SAs, both underlay BGP sessions, relayed EVPN prefixes, and, when `evpn_health_check_vpn_telemetry` is true (only against AWS, not in emulation), `VgwTelemetry` Status `UP` for both tunnels (AC5); assert VXLAN reachability between appliance and cloud VTEPs (AC3).
+Health checks assert both Child SAs, both underlay BGP sessions, relayed EVPN prefixes, and, when `evpn_onprem_appliance_vpn_telemetry` is true (only against AWS, not in emulation), `VgwTelemetry` Status `UP` for both tunnels (AC5); assert VXLAN reachability between appliance and cloud VTEPs (AC3).
 Pin appliance, kernel, IPsec and FRR payloads; test reboot. FIPS validation belongs to 7708/7511.
 
 ### AWS test approvals

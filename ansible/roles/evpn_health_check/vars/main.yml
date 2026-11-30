@@ -1,2 +1,0 @@
----
-_evpn_health_check_workload_ips: "{{ groups['cloud_workload'] | default([]) | map('extract', hostvars, 'private_ip') | list }}"

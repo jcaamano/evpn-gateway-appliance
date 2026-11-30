@@ -1,6 +1,6 @@
 ---
-# Workload-side checks for the standalone VTEP. Run by the emulated scenario
-# (healthcheck_emulated.yml): the production workload side is OCP-native, not
+# Workload-side checks for the standalone VTEP, run by network.evpn_gateway_test.health_check.
+# The production workload side is OCP-native, not
 # an SSH-reachable host running FRR, so these checks live with the fixture.
 - name: "HEALTH [workload]: BGP session to infra is Established"
   ansible.builtin.shell: >

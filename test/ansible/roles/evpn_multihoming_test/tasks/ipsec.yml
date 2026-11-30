@@ -145,7 +145,7 @@
 
 - name: Require both restored tunnels to have Child SAs and established underlay BGP
   ansible.builtin.include_role:
-    name: network.evpn_gateway.evpn_health_check
-    tasks_from: ipsec
+    name: network.evpn_gateway.evpn_onprem_appliance
+    tasks_from: health_check_ipsec
     apply:
       delegate_to: appliance-a

@@ -1,0 +1,21 @@
+---
+# Validation only — no changes made.
+# Usage: ansible-playbook playbooks/health_check.yml
+
+# Keep both groups in one play so relay failures do not suppress appliance checks.
+- name: Check relay and appliance health
+  hosts: cloud_infra:onprem_appliances
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run infra relay health checks
+      ansible.builtin.include_role:
+        name: evpn_cloud_infra
+        tasks_from: health_check
+      when: "'cloud_infra' in group_names"
+
+    - name: Run on-prem appliance health checks
+      ansible.builtin.include_role:
+        name: evpn_onprem_appliance
+        tasks_from: health_check
+      when: "'onprem_appliances' in group_names"

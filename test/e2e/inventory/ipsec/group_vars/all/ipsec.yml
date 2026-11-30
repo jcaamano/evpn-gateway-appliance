@@ -10,9 +10,7 @@ workload_vpc_cidr: 10.200.0.0/16
 ocp_pod_network_cidr: 10.128.0.0/16
 # simulate.yml adds this host in memory only. No AWS in emulation.
 evpn_aws_vpn_sim_management_ip: 172.20.20.26
-evpn_health_check_vpn_telemetry: false
-evpn_health_check_accept_internet_mode_limits: true
-evpn_health_check_workload_mtu: 1300
+evpn_onprem_appliance_vpn_telemetry: false
 monitoring:
   node_exporter: true
   frr_exporter: true

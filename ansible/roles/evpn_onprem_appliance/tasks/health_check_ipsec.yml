@@ -14,8 +14,8 @@
   args:
     executable: /bin/bash
   changed_when: false
-  register: _evpn_health_check_ipsec_child_sas
-  until: _evpn_health_check_ipsec_child_sas.rc == 0
+  register: _evpn_onprem_appliance_health_ipsec_child_sas
+  until: _evpn_onprem_appliance_health_ipsec_child_sas.rc == 0
   retries: 12
   delay: 5
   # whack waits forever on a stopped pluto; this bounds each attempt.
@@ -39,8 +39,8 @@
   args:
     executable: /bin/bash
   changed_when: false
-  register: _evpn_health_check_ipsec_underlay_bgp
-  until: _evpn_health_check_ipsec_underlay_bgp.rc == 0
+  register: _evpn_onprem_appliance_health_ipsec_underlay_bgp
+  until: _evpn_onprem_appliance_health_ipsec_underlay_bgp.rc == 0
   retries: 12
   delay: 5
   timeout: 30
@@ -50,7 +50,7 @@
   connection: local
   run_once: true
   become: false
-  when: evpn_health_check_vpn_telemetry | default(false) | bool
+  when: evpn_onprem_appliance_vpn_telemetry | default(false) | bool
   block:
     - name: Require the control-node credential context for VPN telemetry
       ansible.builtin.assert:
