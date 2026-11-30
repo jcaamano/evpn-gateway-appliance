@@ -20,15 +20,15 @@ requirements.txt, bindep.txt        Control-node Python / system dependencies
 LICENSE                             Apache-2.0
 meta/execution-environment.yml      Execution-environment dependency pointers
 roles/
-├── evpn_onprem_appliance/          On-prem: VLAN trunk, VXLAN, FRR VTEP
-├── evpn_cloud_infra/               Infra VPC: WireGuard server, FRR relay
+├── evpn_onprem_appliance/          On-prem: VLAN trunk, VXLAN, FRR VTEP + health checks
+├── evpn_cloud_infra/               Infra VPC: WireGuard server, FRR relay + health checks
 ├── evpn_aws_infra/                 AWS provisioning (VPCs, TGW, EC2, security groups)
-├── evpn_monitoring/                frr-metrics + node_exporter
-└── evpn_health_check/              Read-only validation suite
+├── evpn_frr/                       Shared FRR configuration reconciliation
+└── evpn_monitoring/                frr-metrics + node_exporter
 playbooks/
 ├── deploy.yml                      Deploy the relay and the on-prem appliance
 ├── validate_inputs.yml             Check appliance and relay inputs without deploying
-├── health-check.yml                Validation only
+├── health_check.yml                Validation only
 ├── provision-aws.yml               Provision AWS infra, update inventory
 ├── teardown.yml                    Remove appliance/relay/VTEP configuration
 └── teardown-aws.yml                Destroy AWS infrastructure (irreversible)
@@ -104,8 +104,40 @@ ansible-playbook playbooks/provision-aws.yml
 # reaches the OCP cluster over the connectivity your environment provides.
 # The cloud infra role discovers OCP frr-k8s peers, then deploys the relay and appliance:
 ansible-playbook playbooks/deploy.yml
-ansible-playbook playbooks/health-check.yml
+ansible-playbook playbooks/health_check.yml
 ```
+
+## Health checks
+
+Deployment ends by running `health_check.yml`, which calls the relay and
+appliance roles' `health_check` task entry points. To check an existing fabric
+without deploying or changing managed-host configuration, run it separately:
+
+```bash
+# Source checkout (from ansible/):
+ansible-playbook -i /path/to/inventory playbooks/health_check.yml
+# Installed collection:
+ansible-playbook -i /path/to/inventory network.evpn_gateway.health_check
+# Check only one side:
+ansible-playbook -i /path/to/inventory network.evpn_gateway.health_check --limit cloud_infra
+```
+
+The playbook targets only `cloud_infra` and `onprem_appliances`. Relay checks
+use peers' `private_ip` values from `cloud_workload`, or discover frr-k8s pods
+using the controller's kubeconfig when that group is empty. Workload hosts
+are not contacted over SSH.
+
+Each role's `health_check` entry point shares its complete `main` argument
+spec. Reuse the deployment inventory and variables, including inputs the
+health checks do not themselves consume; there is no reduced health-only
+input contract.
+
+See the [relay](roles/evpn_cloud_infra/README.md#health-checks) and
+[appliance](roles/evpn_onprem_appliance/README.md#health-checks) requirements.
+Production checks cover FRR, BGP/EVPN and conditional WireGuard state; they
+do not test workload reachability or VLAN isolation. Those checks belong to
+the test collection. Direct callers of the removed `evpn_health_check` role
+must switch to this playbook or the owning role's `tasks_from: health_check`.
 
 ## Required variables
 

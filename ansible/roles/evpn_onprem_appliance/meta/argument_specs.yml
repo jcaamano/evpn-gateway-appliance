@@ -130,3 +130,9 @@ argument_specs:
         Checks the same input contract as main, followed by the role's semantic
         assertions. Requires this role's inputs, but not a complete fabric inventory.
     options: *role_options
+  health_check:
+    short_description: Check the running appliance without deploying or changing its configuration.
+    description:
+      - Checks FRR, the relay BGP session, remote VTEPs per VNI, Ethernet Segment readiness for a multihomed pair, and WireGuard when selected.
+      - Requires the same complete role inputs as main, even where the checks consume only a subset.
+    options: *role_options

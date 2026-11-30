@@ -1,0 +1,23 @@
+---
+# Validation only — no changes made.
+# Usage: ansible-playbook playbooks/health_check.yml
+
+- name: Check infra relay health
+  hosts: cloud_infra
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run infra relay health checks
+      ansible.builtin.include_role:
+        name: evpn_cloud_infra
+        tasks_from: health_check
+
+- name: Check on-prem appliance health
+  hosts: onprem_appliances
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run on-prem appliance health checks
+      ansible.builtin.include_role:
+        name: evpn_onprem_appliance
+        tasks_from: health_check

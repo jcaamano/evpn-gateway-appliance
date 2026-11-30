@@ -21,6 +21,23 @@ and let the role discover them: `frr_kubernetes_namespace` and
 `frr_kubernetes_label` must then be set, and the role reads running frr-k8s
 pods on the Ansible controller into `cloud_workload`.
 
+## Health checks
+
+Use `tasks_from: health_check` to check an already configured relay without
+running deployment tasks. It checks the FRR container, BGP sessions and
+received EVPN prefixes from the appliance and every workload peer, absence
+of VXLAN interfaces, and WireGuard handshake presence when selected.
+
+Health checks share the complete `main` argument spec: supply the normal relay
+deployment inputs, including `private_ip`, `tunnel`, `bgp`, and `stretches`,
+even where the checks consume only a subset. Workload peer `private_ip` values
+come from `cloud_workload`; if that group is empty, the same controller-side
+frr-k8s discovery described above runs. See the `health_check` entry in
+[`meta/argument_specs.yml`](meta/argument_specs.yml).
+
+The public `network.evpn_gateway.health_check` playbook runs these checks
+against `cloud_infra` and the appliance checks against `onprem_appliances`.
+
 ## Requirements
 
 - Set `private_ip` to the relay's private IPv4 address without a prefix.

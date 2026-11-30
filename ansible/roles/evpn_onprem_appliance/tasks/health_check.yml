@@ -1,0 +1,51 @@
+---
+# Read-only checks for an already configured appliance; no deployment tasks are run.
+- name: "HEALTH: FRR container is running"
+  ansible.builtin.command: podman ps --format '{{ '{{' }}.Names{{ '}}' }}' --filter name=^frr$
+  register: _evpn_onprem_appliance_health_frr_ps
+  changed_when: false
+  failed_when: "'frr' not in _evpn_onprem_appliance_health_frr_ps.stdout_lines"
+
+- name: "HEALTH [onprem]: Ethernet Segment is operationally up"
+  vars:
+    _evpn_onprem_appliance_health_local_segments: >-
+      {{ (_evpn_onprem_appliance_health_es.stdout | from_json)
+         | selectattr('flags', 'defined') | selectattr('flags', 'contains', 'local') | list }}
+  ansible.builtin.command: podman exec frr vtysh -c "show evpn es detail json"
+  register: _evpn_onprem_appliance_health_es
+  changed_when: false
+  retries: 45
+  delay: 5
+  until: >-
+    _evpn_onprem_appliance_health_es.rc == 0 and
+    _evpn_onprem_appliance_health_local_segments | length > 0 and
+    (_evpn_onprem_appliance_health_local_segments | rejectattr('flags', 'contains', 'operUp') | list | length == 0)
+  when: groups.get('onprem_appliances', []) | length == 2
+
+- name: "HEALTH [onprem]: WireGuard interface is up"
+  ansible.builtin.command: wg show wg0
+  register: _evpn_onprem_appliance_health_wg_show
+  changed_when: false
+  failed_when: "'latest handshake' not in _evpn_onprem_appliance_health_wg_show.stdout"
+  when: tunnel.type == 'wireguard'
+
+- name: "HEALTH [onprem]: BGP session to infra is Established"
+  ansible.builtin.shell: >
+    set -o pipefail;
+    podman exec frr vtysh -c "show bgp summary json" |
+    python3 -c "import sys,json; d=json.load(sys.stdin);
+    p=d['ipv4Unicast']['peers']['{{ tunnel.cloud_ip }}'];
+    assert p['state']=='Established', f'state={p[\"state\"]}'"
+  changed_when: false
+
+- name: "HEALTH [onprem]: remote VTEP present per VNI"
+  ansible.builtin.shell: >
+    set -o pipefail;
+    podman exec frr vtysh -c "show evpn vni {{ 10000 + item.vlan }}" |
+    grep -A1 "Remote VTEPs" | grep -oP '\d+\.\d+\.\d+\.\d+'
+  register: _evpn_onprem_appliance_health_remote_vtep
+  changed_when: false
+  failed_when: _evpn_onprem_appliance_health_remote_vtep.stdout == ""
+  loop: "{{ stretches }}"
+  loop_control:
+    label: "VNI {{ 10000 + item.vlan }} ({{ item.name }})"

@@ -1,0 +1,103 @@
+---
+# Read-only checks for an already configured relay; no deployment tasks are run.
+
+- name: Resolve relay on-prem peers
+  ansible.builtin.include_tasks: onprem_peers.yml
+
+# Resolve the workload peers when none are known yet (deploy flow or static
+# inventory); once one host has discovered them, the rest skip.
+- name: Discover OCP frr-k8s workload peers
+  ansible.builtin.include_tasks: discover_peers.yml
+  when: groups['cloud_workload'] | default([]) | length == 0
+
+- name: "HEALTH: FRR container is running"
+  ansible.builtin.command: podman ps --format '{{ '{{' }}.Names{{ '}}' }}' --filter name=^frr$
+  register: _evpn_cloud_infra_health_frr_ps
+  changed_when: false
+  failed_when: "'frr' not in _evpn_cloud_infra_health_frr_ps.stdout_lines"
+
+- name: "HEALTH [infra]: WireGuard interface is up"
+  ansible.builtin.command: wg show wg0
+  register: _evpn_cloud_infra_health_wg_show
+  changed_when: false
+  failed_when: "'latest handshake' not in _evpn_cloud_infra_health_wg_show.stdout"
+  when: tunnel.type == 'wireguard'
+
+# One snapshot per summary; the checks below assert against it. Poll until
+# every required peer converges; a failed poll is just "not ready" — the
+# asserts report which peers are missing.
+- name: "HEALTH [infra]: BGP sessions are Established"
+  vars:
+    _evpn_cloud_infra_health_peers: >-
+      {{ (_evpn_cloud_infra_onprem_peers | map(attribute='ip') | list)
+         + (groups['cloud_workload'] | default([]) | map('extract', hostvars, 'private_ip') | list) }}
+  ansible.builtin.command: podman exec frr vtysh -c "show bgp summary json"
+  register: _evpn_cloud_infra_health_bgp_summary
+  until: >-
+    _evpn_cloud_infra_health_bgp_summary.stdout | default('', true) is match('^\s*\{')
+    and ((_evpn_cloud_infra_health_bgp_summary.stdout | from_json).get('ipv4Unicast', {}).get('peers', {})) | dict2items
+    | selectattr('key', 'in', _evpn_cloud_infra_health_peers)
+    | map(attribute='value.state') | select('==', 'Established') | list | length
+    == _evpn_cloud_infra_health_peers | length
+  retries: 18
+  delay: 10
+  changed_when: false
+  failed_when: false
+
+- name: "HEALTH [infra]: EVPN prefixes are received"
+  vars:
+    _evpn_cloud_infra_health_peers: >-
+      {{ (_evpn_cloud_infra_onprem_peers | map(attribute='ip') | list)
+         + (groups['cloud_workload'] | default([]) | map('extract', hostvars, 'private_ip') | list) }}
+  ansible.builtin.command: podman exec frr vtysh -c "show bgp l2vpn evpn summary json"
+  register: _evpn_cloud_infra_health_evpn_summary
+  until: >-
+    _evpn_cloud_infra_health_evpn_summary.stdout | default('', true) is match('^\s*\{')
+    and ((_evpn_cloud_infra_health_evpn_summary.stdout | from_json).get('peers', {})) | dict2items
+    | selectattr('key', 'in', _evpn_cloud_infra_health_peers)
+    | selectattr('value.pfxRcd', 'defined') | map(attribute='value.pfxRcd') | map('int') | select('>', 0) | list | length
+    == _evpn_cloud_infra_health_peers | length
+  retries: 18
+  delay: 10
+  changed_when: false
+  failed_when: false
+
+- name: "HEALTH [infra]: BGP session to workload peer is Established"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_evpn_cloud_infra_health_bgp_summary.stdout | from_json).ipv4Unicast.peers.get(hostvars[item].private_ip, {}).get('state', 'not found')
+        == 'Established'
+    fail_msg: >-
+      BGP session to {{ item }} ({{ hostvars[item].private_ip }}) is
+      {{ (_evpn_cloud_infra_health_bgp_summary.stdout | from_json).ipv4Unicast.peers.get(hostvars[item].private_ip, {}).get('state', 'not found') }}
+  loop: "{{ groups['cloud_workload'] | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: "HEALTH [infra]: Every on-prem peer is established and advertising EVPN prefixes"
+  ansible.builtin.assert:
+    that:
+      - (_evpn_cloud_infra_health_bgp_summary.stdout | from_json).ipv4Unicast.peers.get(item.ip, {}).get('state') == 'Established'
+      - (_evpn_cloud_infra_health_evpn_summary.stdout | from_json).peers.get(item.ip, {}).get('pfxRcd', 0) | int > 0
+    fail_msg: "On-prem peer {{ item.name }} ({{ item.ip }}) is down or has advertised no EVPN prefixes."
+  loop: "{{ _evpn_cloud_infra_onprem_peers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "HEALTH [infra]: EVPN prefixes received from workload peer"
+  ansible.builtin.assert:
+    that:
+      - ((_evpn_cloud_infra_health_evpn_summary.stdout | from_json).peers.get(hostvars[item].private_ip, {}).get('pfxRcd', 0) | int) > 0
+    fail_msg: >-
+      The relay received no EVPN prefixes from {{ item }}
+      ({{ hostvars[item].private_ip }})
+  loop: "{{ groups['cloud_workload'] | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: "HEALTH [infra]: No VXLAN interfaces on relay"
+  ansible.builtin.command: ip -o link show type vxlan
+  register: _evpn_cloud_infra_health_vxlan_ifaces
+  changed_when: false
+  failed_when: _evpn_cloud_infra_health_vxlan_ifaces.rc != 0 or _evpn_cloud_infra_health_vxlan_ifaces.stdout_lines | length > 0

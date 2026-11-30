@@ -22,6 +22,23 @@ left unset — only override them if your VPC/pod-network CIDRs differ.
   both inside `tunnel.network_cidr` (default `10.44.44.0/24`).
 - WireGuard requires `tunnel.port` in 1-65535; other transports do not use it.
 
+## Health checks
+
+Use `tasks_from: health_check` to check an already configured appliance
+without running deployment tasks. It checks the FRR container, the relay
+BGP session, a remote VTEP for each stretch's VNI (`10000 + vlan`), and
+WireGuard handshake presence when selected. With two appliances, it also
+requires the local Ethernet Segment to be operationally up. It does not ping workloads.
+
+Health checks share the complete `main` argument spec: supply the normal
+appliance deployment inputs, including `infra_relay_host`, `trunk_interface`,
+`bgp`, and the complete `tunnel` and `stretches` dictionaries, even where the
+checks consume only a subset. See the `health_check` entry in
+[`meta/argument_specs.yml`](meta/argument_specs.yml).
+
+The public `network.evpn_gateway.health_check` playbook runs these checks
+against `onprem_appliances` and the relay checks against `cloud_infra`.
+
 ## Known limitations (tracked, not fixed by this role)
 
 - The on-prem networking (nmstate, `tasks/nm_networking.yml`) is exercised by

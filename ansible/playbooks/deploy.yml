@@ -38,7 +38,4 @@
         seconds: 30
 
 - name: Health checks
-  hosts: cloud_infra:onprem_appliances
-  become: true
-  roles:
-    - evpn_health_check
+  ansible.builtin.import_playbook: health_check.yml
