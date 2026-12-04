@@ -48,7 +48,7 @@ a                                       stretches[].cloud_gateway
 - The `evpn_` prefix avoids collisions with other Ansible variables.
 - Rename `tunnel` to `transport`, `frr_kubernetes_*` to `evpn_discovery_*`, `private_ip` to `evpn_bgp_ip`, and `onprem_gateway` to `gateway_ip` to describe purpose rather than location or implementation.
 - Ansible replaces dictionaries rather than merging them by default. Flatten prototype dictionaries that mix scopes so host/group overrides do not require repeating unchanged fields; use the renamed dictionary names as prefixes. Keep same-scope stretch records together in `evpn_stretches`.
-- Alternative: retain separate dictionaries per scope and explicitly merge them with `combine`; flattening avoids this extra merge logic.
+- Alternative: retain mixed-scope dictionaries and explicitly merge their values across scopes with `combine`; flattening avoids this extra merge logic.
 - Collapse multiple prototype variables into one name by removing scope qualifiers: e.g. `bgp.onprem_asn` and `bgp.infra_asn` become host-scoped `evpn_bgp_asn`.
 - `evpn_transport_port` is protocol-neutral, although only WireGuard currently consumes it.
 - Keep `evpn_transport_mtu_mode`; its runtime implementation is pending.
