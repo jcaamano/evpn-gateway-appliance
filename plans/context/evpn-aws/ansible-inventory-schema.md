@@ -56,15 +56,15 @@ a                                       stretches[].cloud_gateway
 - Remove `ocp_pod_network_cidr`: default-network egress is SNATed to node IPs; CUDN/EVPN stretching does not require the default Pod CIDR.
 - Remove `stretches[].cloud_gateway`: it belongs to workload simulation, not production configuration.
 
-## Host group names (proposal)
+## Host group names
 
 Use shorter names for the existing topology, without changing group membership:
 
-| Prototype group | New group |
+| New group | Prototype group |
 | --- | --- |
-| `onprem_appliances` | `onprem` |
-| `cloud_infra` | `cloud` |
-| `cloud_workload` | `cluster` |
+| `onprem` | `onprem_appliances` |
+| `cloud` | `cloud_infra` |
+| `cluster` | `cloud_workload` |
 
 ## Example inventory
 
