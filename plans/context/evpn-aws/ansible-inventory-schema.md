@@ -58,7 +58,7 @@ a                                       stretches[].cloud_gateway
 
 ## Host group names
 
-Use shorter names for the existing topology, without changing group membership:
+Use shorter names for the existing topology:
 
 | New group | Prototype group |
 | --- | --- |
