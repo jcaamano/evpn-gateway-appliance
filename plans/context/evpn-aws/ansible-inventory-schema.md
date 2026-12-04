@@ -98,7 +98,7 @@ all:
       vars:
         evpn_bgp_asn: 65200
         evpn_aws_vpc_cidr: 10.200.0.0/16  # public-safe: ok — synthetic workload VPC
-      hosts: {}
+      hosts: {}  # discovered or manually specified with evpn_bgp_ip
 ```
 
 `inventory/group_vars/all.yml`:
