@@ -56,10 +56,20 @@ a                                       stretches[].cloud_gateway
 - Remove `ocp_pod_network_cidr`: default-network egress is SNATed to node IPs; CUDN/EVPN stretching does not require the default Pod CIDR.
 - Remove `stretches[].cloud_gateway`: it belongs to workload simulation, not production configuration.
 
+## Host group names (proposal)
+
+Use shorter names for the existing topology, without changing group membership:
+
+| Prototype group | New group |
+| --- | --- |
+| `onprem_appliances` | `onprem` |
+| `cloud_infra` | `cloud` |
+| `cloud_workload` | `cluster` |
+
 ## Example inventory
 
 Target schema, not yet implemented. Values are synthetic; omitted settings use defaults.
-The empty workload group uses Kubernetes peer discovery.
+The empty `cluster` group uses Kubernetes peer discovery.
 
 `inventory/hosts.yml`:
 
@@ -67,7 +77,7 @@ The empty workload group uses Kubernetes peer discovery.
 ---
 all:
   children:
-    onprem_appliances:
+    onprem:
       hosts:
         appliance-a:
           ansible_host: 198.51.100.10
@@ -75,7 +85,7 @@ all:
           evpn_transport_ip: 192.0.2.1
           evpn_trunk_interface: enp2s0
           evpn_monitoring_node_exporter: false
-    cloud_infra:
+    cloud:
       vars:
         evpn_aws_vpc_cidr: 10.100.0.0/16  # public-safe: ok — synthetic infra VPC
       hosts:
@@ -84,7 +94,7 @@ all:
           evpn_bgp_asn: 65100
           evpn_bgp_ip: 10.100.1.10  # public-safe: ok — synthetic relay BGP address
           evpn_transport_ip: 192.0.2.2
-    cloud_workload:
+    cluster:
       vars:
         evpn_bgp_asn: 65200
         evpn_aws_vpc_cidr: 10.200.0.0/16  # public-safe: ok — synthetic workload VPC
