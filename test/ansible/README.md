@@ -6,7 +6,7 @@ the e2e execution environment next to `network.evpn_gateway` so the lane can sta
 up a simulated on-prem side and AWS VPN endpoint and verify the fabric.
 
 It exists so the production collection's contract stays clean: the appliance role
-takes a real `trunk_interface`, and everything that only makes sense in the
+takes a real `evpn_trunk_interface`, and everything that only makes sense in the
 emulated fabric (fabricating a trunk and fake on-prem hosts, pinging from them)
 lives here instead.
 

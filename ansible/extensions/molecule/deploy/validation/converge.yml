@@ -19,7 +19,7 @@
       environment:
         ANSIBLE_NOCOLOR: "1"
         ANSIBLE_STDOUT_CALLBACK: default
-      loop: [cloud_infra, onprem_appliances]
+      loop: [cloud_infra, onprem]
       register: _deploy_preflights
       changed_when: false
       failed_when: false
@@ -35,7 +35,7 @@
       vars:
         _expected_errors:
           cloud_infra: integers between 1 and 4294967295
-          onprem_appliances: must be 2-4094
+          onprem: must be 2-4094
       loop: "{{ _deploy_preflights.results }}"
       loop_control:
         label: "{{ item.item }}"
@@ -51,7 +51,7 @@
           - network.evpn_gateway.deploy
           - --extra-vars
           - >-
-            {{ {'_invalid_group': 'none', '_transport': 'ipsec'} | to_json }}
+            {{ {'_invalid_group': 'none', '_transport': 'aws_vpn'} | to_json }}
           - --limit
           - all:!localhost
       environment:

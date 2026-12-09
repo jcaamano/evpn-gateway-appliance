@@ -50,7 +50,7 @@
   connection: local
   run_once: true
   become: false
-  when: evpn_health_check_vpn_telemetry | default(false) | bool
+  when: evpn_aws_vpn_health_check | default(false) | bool
   block:
     - name: Require the control-node credential context for VPN telemetry
       ansible.builtin.assert:

@@ -26,7 +26,7 @@ bgp:
   infra_asn: 65100
   workload_asn: 65200
 
-stretches:
+evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24

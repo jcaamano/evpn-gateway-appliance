@@ -11,7 +11,7 @@ argument_specs:
       infra_relay_host:
         type: str
         required: true
-        description: Inventory hostname of the infra-VPC relay; WireGuard uses its ansible_host, IPsec EVPN uses its private_ip.
+        description: Inventory hostname of the infra-VPC relay; WireGuard uses its ansible_host, IPsec EVPN uses its evpn_bgp_ip.
       evpn_onprem_appliance_ipsec:
         # The automatic role validation action prints type errors without censoring no_log values.
         # Document the schema here, but check it with secret-safe assertions under no_log in tasks/ipsec.yml.
@@ -66,7 +66,7 @@ argument_specs:
           type:
             type: str
             required: true
-            choices: [wireguard, ipsec, direct-connect]
+            choices: [wireguard, aws_vpn, direct-connect]
             description: >-
               Shared fabric transport selector. This role configures the WireGuard and IPsec endpoints;
               direct-connect's underlay is provided separately.
@@ -76,7 +76,7 @@ argument_specs:
             description: Address of the on-prem appliance's VTEP (with WireGuard, also its tunnel address); also the BGP router-id.
           cloud_ip:
             type: str
-            description: WireGuard tunnel address of the infra relay. IPsec uses the relay private_ip instead.
+            description: WireGuard tunnel address of the infra relay. IPsec uses the relay evpn_bgp_ip instead.
           port:
             type: int
             description: WireGuard listen port. Used as the endpoint port to the infra relay.
@@ -107,12 +107,12 @@ argument_specs:
           CIDR of the OCP pod network in the workload VPC; routed to the cloud
           over the WireGuard tunnel (unused with IPsec). Override to match your cluster (OpenShift default is
           10.128.0.0/14).
-      stretches:
+      evpn_stretches:
         type: list
         elements: dict
         required: true
         description: >-
-          VLAN stretches extended between on-prem and cloud; the same list must
+          VLAN evpn_stretches extended between on-prem and cloud; the same list must
           be configured consistently across the fabric roles. vlan, name, subnet
           and onprem_gateway are used to build the per-stretch VXLAN interfaces
           and bridges.
@@ -136,7 +136,7 @@ argument_specs:
           cloud_gateway:
             type: str
             description: Gateway IP on the cloud workload side for this stretch. Part of the shared playbook configuration model; not used by this role.
-      trunk_interface:
+      evpn_trunk_interface:
         type: str
         required: true
         description: >-

@@ -6,47 +6,47 @@ argument_specs:
       - Provisions the infra and workload VPCs, the transit gateway, the EC2 routers and their security groups.
       - For IPsec, it also creates a Site-to-Site VPN per on-premises appliance; AWS generates the tunnel preshared keys, and tasks_from vpn_handoff reads them.
     options:
-      evpn_aws_infra_aws_region:
+      evpn_aws_region:
         type: str
         default: eu-west-1
         description: AWS region to provision the infrastructure in.
-      evpn_aws_infra_project_name:
+      evpn_aws_project_name:
         type: str
         default: evpn-poc
         description: Resource-name prefix and project tag identifying the created resources.
-      evpn_aws_infra_infra_vpc_cidr:
+      evpn_aws_infra_vpc_cidr:
         type: str
         default: 10.100.0.0/16
         description: CIDR block for the infra VPC. Defaults to the shared `infra_vpc_cidr`.
-      evpn_aws_infra_workload_vpc_cidr:
+      evpn_aws_workload_vpc_cidr:
         type: str
         default: 10.200.0.0/16
         description: CIDR block for the workload VPC. Defaults to the shared `workload_vpc_cidr`.
-      evpn_aws_infra_router_instance_type:
+      evpn_aws_instance_type:
         type: str
         default: t3.small
         description: EC2 instance type for the infra and workload routers.
-      evpn_aws_infra_ssh_key_name:
+      evpn_aws_ssh_key_name:
         type: str
         default: bgp-poc
         description: Name of an EC2 key pair for SSH access; must already exist in the target AWS account and region.
-      evpn_aws_infra_router_ami:
+      evpn_aws_ami:
         type: str
         default: ""
         description: AMI ID for the routers. If left empty, the latest CentOS Stream 10 x86_64 AMI published by the CentOS project is looked up automatically.
-      evpn_aws_infra_admin_cidr:
+      evpn_aws_admin_cidr:
         type: str
         default: ""
-        description: CIDR allowed inbound for SSH and WireGuard admin access. Required unless evpn_aws_infra_allow_open_admin_cidr is set.
-      evpn_aws_infra_allow_open_admin_cidr:
+        description: CIDR allowed inbound for SSH and WireGuard admin access. Required unless evpn_aws_allow_open_admin_cidr is set.
+      evpn_aws_allow_open_admin_cidr:
         type: bool
         default: false
         description: Explicitly allow admin ingress from 0.0.0.0/0. For disposable labs only.
-      evpn_aws_infra_vpn_customer_gateway_ip:
+      evpn_aws_vpn_customer_gateway_ip:
         type: str
         default: ""
         description: >-
-          On-premises static public IPv4 address. Required and validated when tunnel.type is ipsec;
+          On-premises static public IPv4 address. Required and validated when tunnel.type is aws_vpn;
           set it per appliance in host variables when there are several.
       evpn_aws_infra_vpn_tunnel_inside_cidrs:
         type: list
@@ -68,7 +68,7 @@ argument_specs:
           type:
             type: str
             required: true
-            choices: [wireguard, ipsec, direct-connect]
+            choices: [wireguard, aws_vpn, direct-connect]
             description: Transport type. Determines which transport-specific security-group rules are applied.
           port:
             type: int

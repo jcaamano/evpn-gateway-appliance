@@ -12,7 +12,7 @@ action="$2"
 [ "$action" = "up" ] || exit 0
 
 case "$iface" in
-{% for s in stretches %}
+{% for s in evpn_stretches %}
     vxlan{{ 10000 + s.vlan }}) ;;
 {% endfor %}
     *) exit 0 ;;

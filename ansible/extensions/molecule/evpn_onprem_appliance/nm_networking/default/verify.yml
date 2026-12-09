@@ -11,7 +11,7 @@
     - ../resources/deploy_vars.yml
   tasks:
     - name: Query the trunk interface
-      ansible.builtin.command: ip -o link show {{ trunk_interface }}
+      ansible.builtin.command: ip -o link show {{ evpn_trunk_interface }}
       register: _trunk
       changed_when: false
       failed_when: false
@@ -19,12 +19,12 @@
     - name: Trunk NIC is up and enslaved to trunk-br
       ansible.builtin.assert:
         that: "'master trunk-br' in _trunk.stdout"
-        fail_msg: "{{ trunk_interface }} is not enslaved to trunk-br: {{ _trunk.stdout or _trunk.stderr }}"
-        success_msg: "{{ trunk_interface }} is enslaved to trunk-br"
+        fail_msg: "{{ evpn_trunk_interface }} is not enslaved to trunk-br: {{ _trunk.stdout or _trunk.stderr }}"
+        success_msg: "{{ evpn_trunk_interface }} is enslaved to trunk-br"
 
     - name: Query each per-stretch VLAN SVI address
       ansible.builtin.command: ip -4 -o addr show trunk.{{ item.vlan }}
-      loop: "{{ stretches }}"
+      loop: "{{ evpn_stretches }}"
       loop_control:
         label: "trunk.{{ item.vlan }}"
       register: _svi
@@ -49,13 +49,13 @@
       ansible.builtin.assert:
         that: "item.vlan | string in _selfvlan.stdout.split()"
         fail_msg: "trunk-br self VLAN {{ item.vlan }} missing: {{ _selfvlan.stdout }}"
-      loop: "{{ stretches }}"
+      loop: "{{ evpn_stretches }}"
       loop_control:
         label: "vlan {{ item.vlan }}"
 
     - name: Query each VXLAN bridge-port detail
       ansible.builtin.command: bridge -d link show dev vxlan{{ 10000 + item.vlan }}
-      loop: "{{ stretches }}"
+      loop: "{{ evpn_stretches }}"
       loop_control:
         label: "vxlan{{ 10000 + item.vlan }}"
       register: _nsup
@@ -73,7 +73,7 @@
         label: "vxlan{{ 10000 + item.item.vlan }}"
 
     - name: Query the trunk device's owning connection
-      ansible.builtin.command: nmcli --get-values GENERAL.CONNECTION device show {{ trunk_interface }}
+      ansible.builtin.command: nmcli --get-values GENERAL.CONNECTION device show {{ evpn_trunk_interface }}
       register: _owner
       changed_when: false
       failed_when: false
@@ -86,7 +86,7 @@
     - name: Trunk NIC uses the role-owned name and the previous name is gone
       ansible.builtin.assert:
         that:
-          - _owner.stdout == 'ega-trunk-' ~ trunk_interface
+          - _owner.stdout == 'ega-trunk-' ~ evpn_trunk_interface
           - "'squatter' not in _conns.stdout_lines"
 
     - name: Query the stale orphan bridge

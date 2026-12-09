@@ -11,7 +11,7 @@
 # The relay renders every IPsec appliance's onprem_ip, so check the whole group from the relay's run too,
 # including under --limit to either group.
 - name: Check the IPsec appliances' VTEP networks
-  hosts: onprem_appliances:cloud_infra
+  hosts: onprem:cloud_infra
   gather_facts: false
   any_errors_fatal: true
   tasks:
@@ -34,9 +34,9 @@
         _tunnel: "{{ hostvars[item].tunnel }}"
         _shared_net: "{{ (hostvars['localhost'].tunnel | default(tunnel)).network_cidr | default('10.44.44.0/24') }}"
         _net: "{{ _tunnel.network_cidr | default('10.44.44.0/24') }}"
-      loop: "{{ groups.get('onprem_appliances', []) }}"
+      loop: "{{ groups.get('onprem', []) }}"
       run_once: true
-      when: hostvars[item].tunnel.type == 'ipsec'
+      when: hostvars[item].tunnel.type == 'aws_vpn'
 
     - name: Require disjoint VTEP networks across IPsec appliances
       ansible.builtin.assert:
@@ -47,15 +47,15 @@
       vars:
         _first_net: "{{ hostvars[item.0].tunnel.network_cidr | default('10.44.44.0/24') }}"
         _second_net: "{{ hostvars[item.1].tunnel.network_cidr | default('10.44.44.0/24') }}"
-      loop: "{{ groups.get('onprem_appliances', []) | product(groups.get('onprem_appliances', [])) | list }}"
+      loop: "{{ groups.get('onprem', []) | product(groups.get('onprem', [])) | list }}"
       run_once: true
       when:
         - item.0 < item.1
-        - hostvars[item.0].tunnel.type == 'ipsec'
-        - hostvars[item.1].tunnel.type == 'ipsec'
+        - hostvars[item.0].tunnel.type == 'aws_vpn'
+        - hostvars[item.1].tunnel.type == 'aws_vpn'
 
 - name: Check and load the IPsec handoff
-  hosts: onprem_appliances
+  hosts: onprem
   gather_facts: false
   any_errors_fatal: true
   tasks:
@@ -65,7 +65,7 @@
       run_once: true
       become: false
       when:
-        - tunnel.type == 'ipsec'
+        - tunnel.type == 'aws_vpn'
         - ansible_play_hosts | map('extract', hostvars) | selectattr('evpn_onprem_appliance_ipsec', 'undefined') | list | length > 0
       block:
         - name: Require the control-node credential context for VPN handoff
@@ -82,9 +82,9 @@
     # The handoff: each appliance's tunnel outside IPs, inside /30s, ASNs and AWS-generated keys.
     - name: Pass each appliance its AWS VPN handoff in memory
       ansible.builtin.set_fact:
-        evpn_onprem_appliance_ipsec: "{{ evpn_aws_infra_vpn[evpn_aws_infra_vpn_customer_gateway_ip] }}"
+        evpn_onprem_appliance_ipsec: "{{ evpn_aws_infra_vpn[evpn_aws_vpn_customer_gateway_ip] }}"
       when:
-        - tunnel.type == 'ipsec'
+        - tunnel.type == 'aws_vpn'
         - evpn_onprem_appliance_ipsec is not defined
       no_log: true
 
@@ -100,7 +100,7 @@
     - evpn_monitoring
 
 - name: Deploy on-prem appliance (EVPN VTEP + VLAN trunk)
-  hosts: onprem_appliances
+  hosts: onprem
   become: true
   pre_tasks:
     - name: Gather service facts
@@ -118,7 +118,7 @@
         seconds: 30
 
 - name: Health checks
-  hosts: cloud_infra:onprem_appliances
+  hosts: cloud_infra:onprem
   become: true
   roles:
     - evpn_health_check

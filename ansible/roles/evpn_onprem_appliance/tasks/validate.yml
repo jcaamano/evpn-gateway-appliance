@@ -16,33 +16,33 @@
       - item.vlan | int >= 2
       - item.vlan | int <= 4094
     fail_msg: >-
-      stretches[].vlan must be 2-4094 (got {{ item.vlan }} for '{{ item.name }}'). VLAN 1 is the
+      evpn_stretches[].vlan must be 2-4094 (got {{ item.vlan }} for '{{ item.name }}'). VLAN 1 is the
       trunk port's untagged/native VLAN and would collide with the trunk's untagged membership;
       802.1Q defines VLAN IDs up to 4094. The VNI is derived as 10000 + vlan.
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.name }}"
 
 - name: Reject duplicate stretch VLAN IDs
   ansible.builtin.assert:
-    that: "(stretches | map(attribute='vlan') | map('int') | unique | length) == (stretches | length)"
+    that: "(evpn_stretches | map(attribute='vlan') | map('int') | unique | length) == (evpn_stretches | length)"
     fail_msg: >-
-      stretches[].vlan must be unique: each VLAN derives one VNI, one VNI bridge, one VXLAN
+      evpn_stretches[].vlan must be unique: each VLAN derives one VNI, one VNI bridge, one VXLAN
       interface and one trunk sub-interface, so a duplicate would collide on all of them.
 
 - name: Require non-empty stretch names
   ansible.builtin.assert:
     that:
       - item.name | length > 0
-    fail_msg: "stretches[].name must not be empty (VLAN {{ item.vlan }})."
-  loop: "{{ stretches }}"
+    fail_msg: "evpn_stretches[].name must not be empty (VLAN {{ item.vlan }})."
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.vlan }}"
 
 - name: Reject duplicate stretch names
   ansible.builtin.assert:
-    that: "(stretches | map(attribute='name') | list | unique | length) == (stretches | length)"
-    fail_msg: "stretches[].name must be unique so task output and per-stretch labels stay unambiguous."
+    that: "(evpn_stretches | map(attribute='name') | list | unique | length) == (evpn_stretches | length)"
+    fail_msg: "evpn_stretches[].name must be unique so task output and per-stretch labels stay unambiguous."
 
 - name: Require canonical IPv4 stretch subnets with usable host addresses
   ansible.builtin.assert:
@@ -51,17 +51,17 @@
       - (item.subnet | ansible.utils.ipaddr('network/prefix')) == item.subnet
       - (item.subnet | ansible.utils.ipaddr('prefix') | int) <= 30
     fail_msg: >-
-      stretches[].subnet must be a canonical IPv4 network with a /30 or larger prefix
+      evpn_stretches[].subnet must be a canonical IPv4 network with a /30 or larger prefix
       (got '{{ item.subnet }}' for '{{ item.name }}'). Write the network address, e.g.
       10.42.1.0/24: the SVI takes its prefix length from this value and needs usable host addresses.
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.name }}"
 
 - name: Reject duplicate stretch subnets
   ansible.builtin.assert:
-    that: "(stretches | map(attribute='subnet') | list | unique | length) == (stretches | length)"
-    fail_msg: "stretches[].subnet must be unique: a duplicate subnet makes the SVI and VTEP addressing ambiguous."
+    that: "(evpn_stretches | map(attribute='subnet') | list | unique | length) == (evpn_stretches | length)"
+    fail_msg: "evpn_stretches[].subnet must be unique: a duplicate subnet makes the SVI and VTEP addressing ambiguous."
 
 - name: Require plain IPv4 addresses for on-prem stretch gateways
   ansible.builtin.assert:
@@ -69,9 +69,9 @@
       - item.onprem_gateway | ansible.utils.ipv4('address') is truthy
       - (item.onprem_gateway | ansible.utils.ipv4('address')) == item.onprem_gateway
     fail_msg: >-
-      stretches[].onprem_gateway must be a plain IPv4 address
+      evpn_stretches[].onprem_gateway must be a plain IPv4 address
       without a prefix (the subnet supplies the prefix length) for '{{ item.name }}'.
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -82,9 +82,9 @@
       - item.onprem_gateway != (item.subnet | ansible.utils.ipaddr('network'))
       - item.onprem_gateway != (item.subnet | ansible.utils.ipaddr('broadcast'))
     fail_msg: >-
-      stretches[].onprem_gateway must be a usable host inside its stretch subnet, not its network
+      evpn_stretches[].onprem_gateway must be a usable host inside its stretch subnet, not its network
       or broadcast address ('{{ item.name }}': {{ item.onprem_gateway }} in {{ item.subnet }}).
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -147,7 +147,7 @@
     - name: Require a canonical IPv4 tunnel network CIDR
       ansible.builtin.assert:
         that:
-          - tunnel.type != 'ipsec' or _evpn_onprem_appliance_tunnel_cidr != '0.0.0.0/0'
+          - tunnel.type != 'aws_vpn' or _evpn_onprem_appliance_tunnel_cidr != '0.0.0.0/0'
           - _evpn_onprem_appliance_tunnel_cidr | ansible.utils.ipaddr('ipv4') is truthy
           - >-
             (_evpn_onprem_appliance_tunnel_cidr | ansible.utils.ipaddr('network/prefix'))
@@ -176,19 +176,19 @@
 
 - name: Limit on-prem inventory to one appliance pair
   ansible.builtin.assert:
-    that: groups.get('onprem_appliances', []) | length <= 2
-    fail_msg: Define at most two appliances in onprem_appliances.
+    that: groups.get('onprem', []) | length <= 2
+    fail_msg: Define at most two appliances in onprem.
 
 - name: Validate the all-active multihoming inventory
   when: _evpn_onprem_appliance_multihoming
   vars:
     _evpn_onprem_appliance_peer: >-
-      {{ hostvars[groups['onprem_appliances'] | reject('equalto', inventory_hostname) | first] }}
+      {{ hostvars[groups['onprem'] | reject('equalto', inventory_hostname) | first] }}
   ansible.builtin.assert:
     that:
       - tunnel.type != 'wireguard'
-      - stretches | length > 0
-      - trunk_interface != _evpn_onprem_appliance_trunk_port
+      - evpn_stretches | length > 0
+      - evpn_trunk_interface != _evpn_onprem_appliance_trunk_port
       - _evpn_onprem_appliance_peer.tunnel.onprem_ip | default('') | ansible.utils.ipv4('address') is truthy
       - _evpn_onprem_appliance_peer.tunnel.onprem_ip != tunnel.onprem_ip
       - _evpn_onprem_appliance_peer.bgp.onprem_asn | default(0) | int >= 1

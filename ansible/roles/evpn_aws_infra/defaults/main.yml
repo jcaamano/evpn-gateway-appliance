@@ -1,27 +1,27 @@
 ---
-evpn_aws_infra_aws_region: eu-west-1
-evpn_aws_infra_project_name: evpn-poc
+evpn_aws_region: eu-west-1  # noqa: var-naming[no-role-prefix]
+evpn_aws_project_name: evpn-poc  # noqa: var-naming[no-role-prefix]
 
 # VPC CIDRs: default to the shared fabric ranges that evpn_onprem_appliance's
 # WireGuard AllowedIPs also read, so setting those once keeps both roles in sync.
-evpn_aws_infra_infra_vpc_cidr: "{{ infra_vpc_cidr | default('10.100.0.0/16') }}"
-evpn_aws_infra_workload_vpc_cidr: "{{ workload_vpc_cidr | default('10.200.0.0/16') }}"
+evpn_aws_infra_vpc_cidr: "{{ infra_vpc_cidr | default('10.100.0.0/16') }}"
+evpn_aws_workload_vpc_cidr: "{{ workload_vpc_cidr | default('10.200.0.0/16') }}"  # noqa: var-naming[no-role-prefix]
 
 # Instance config
-evpn_aws_infra_router_instance_type: t3.small
-evpn_aws_infra_ssh_key_name: bgp-poc
+evpn_aws_instance_type: t3.small  # noqa: var-naming[no-role-prefix]
+evpn_aws_ssh_key_name: bgp-poc  # noqa: var-naming[no-role-prefix]
 
-# AMI — CentOS Stream 10 (set evpn_aws_infra_router_ami to pin a specific image)
+# AMI — CentOS Stream 10 (set evpn_aws_ami to pin a specific image)
 # If empty, the role looks up the latest CentOS Stream 10 AMI.
-evpn_aws_infra_router_ami: ""
+evpn_aws_ami: ""  # noqa: var-naming[no-role-prefix]
 
 # Required: CIDR allowed SSH/WireGuard admin ingress. No safe default (source-audit.md §1, "SSH open to 0.0.0.0/0").
-evpn_aws_infra_admin_cidr: ""
+evpn_aws_admin_cidr: ""  # noqa: var-naming[no-role-prefix]
 # Set true only for a disposable, fully isolated lab; never in CI.
-evpn_aws_infra_allow_open_admin_cidr: false
+evpn_aws_allow_open_admin_cidr: false  # noqa: var-naming[no-role-prefix]
 
-# AWS Site-to-Site VPN (tunnel.type: ipsec). Each customer gateway uses bgp.onprem_asn.
-evpn_aws_infra_vpn_customer_gateway_ip: ""
+# AWS Site-to-Site VPN (tunnel.type: aws_vpn). Each customer gateway uses bgp.onprem_asn.
+evpn_aws_vpn_customer_gateway_ip: ""  # noqa: var-naming[no-role-prefix]
 evpn_aws_infra_vpn_tunnel_inside_cidrs:
   - 169.254.10.0/30
   - 169.254.11.0/30

@@ -1,3 +1,3 @@
 ---
 # AWS tunnel telemetry needs AWS credentials on the controller; emulated labs set it false.
-evpn_health_check_vpn_telemetry: "{{ tunnel.type == 'ipsec' }}"
+evpn_aws_vpn_health_check: "{{ tunnel.type == 'aws_vpn' }}"  # noqa: var-naming[no-role-prefix]

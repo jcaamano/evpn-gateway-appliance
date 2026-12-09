@@ -14,7 +14,7 @@ action="$2"
 [ "$iface" = "trunk-br" ] || exit 0
 [ "$action" = "up" ] || exit 0
 
-desired=" {% for s in stretches %}{{ s.vlan }} {% endfor %}"
+desired=" {% for s in evpn_stretches %}{{ s.vlan }} {% endfor %}"
 
 # Current self VIDs (first numeric field of each row under `dev trunk-br`, header skipped), space-
 # separated so the " $vid " membership tests below work.

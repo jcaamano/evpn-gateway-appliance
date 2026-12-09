@@ -4,7 +4,7 @@
 # so this is for non-clab runs or explicit cleanup — the counterpart of the
 # simulate and deploy_workload playbooks.
 - name: Tear down the simulated on-prem side
-  hosts: onprem_appliances
+  hosts: onprem
   become: true
   tasks:
     - name: Remove simulated on-prem resources

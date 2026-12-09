@@ -13,9 +13,9 @@
 
 - name: Find EC2 instances
   amazon.aws.ec2_instance_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
       instance-state-name: ["running", "stopped"]
   register: _evpn_aws_infra_instances
 
@@ -23,22 +23,22 @@
   amazon.aws.ec2_instance:
     instance_ids: "{{ _evpn_aws_infra_instances.instances | map(attribute='instance_id') | list }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     wait: true
   when: _evpn_aws_infra_instances.instances | length > 0
 
 - name: Find TGW attachments
   amazon.aws.ec2_transit_gateway_vpc_attachment_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
   register: _evpn_aws_infra_tgw_attachments
 
 - name: Delete TGW attachments
   amazon.aws.ec2_transit_gateway_vpc_attachment:
     id: "{{ item.transit_gateway_attachment_id }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     wait: true
   loop: "{{ _evpn_aws_infra_tgw_attachments.attachments }}"
   loop_control:
@@ -47,16 +47,16 @@
 
 - name: Find Transit Gateways
   amazon.aws.ec2_transit_gateway_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
   register: _evpn_aws_infra_tgws
 
 - name: Delete Transit Gateways
   amazon.aws.ec2_transit_gateway:
     transit_gateway_id: "{{ item.transit_gateway_id }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     wait: true
   loop: "{{ _evpn_aws_infra_tgws.transit_gateways }}"
   loop_control:
@@ -65,16 +65,16 @@
 
 - name: Find Security Groups
   amazon.aws.ec2_security_group_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
   register: _evpn_aws_infra_sgs
 
 - name: Delete Security Groups
   amazon.aws.ec2_security_group:
     group_id: "{{ item.group_id }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
   loop: "{{ _evpn_aws_infra_sgs.security_groups }}"
   loop_control:
     label: "{{ item.group_name }}"
@@ -82,9 +82,9 @@
 
 - name: Find Subnets
   amazon.aws.ec2_vpc_subnet_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
   register: _evpn_aws_infra_subnets
 
 - name: Delete Subnets
@@ -92,7 +92,7 @@
     cidr: "{{ item.cidr_block }}"
     vpc_id: "{{ item.vpc_id }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
   loop: "{{ _evpn_aws_infra_subnets.subnets }}"
   loop_control:
     label: "{{ item.id }}"
@@ -100,16 +100,16 @@
 
 - name: Find IGWs
   amazon.aws.ec2_vpc_igw_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
   register: _evpn_aws_infra_igws
 
 - name: Delete IGWs
   amazon.aws.ec2_vpc_igw:
     vpc_id: "{{ item.attachments[0].vpc_id }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
   loop: "{{ _evpn_aws_infra_igws.internet_gateways }}"
   loop_control:
     label: "{{ item.internet_gateway_id }}"
@@ -117,16 +117,16 @@
 
 - name: Find VPCs
   amazon.aws.ec2_vpc_net_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     filters:
-      "tag:Project": "{{ evpn_aws_infra_project_name }}"
+      "tag:Project": "{{ evpn_aws_project_name }}"
   register: _evpn_aws_infra_vpcs
 
 - name: Delete VPCs
   amazon.aws.ec2_vpc_net:
     vpc_id: "{{ item.id }}"
     state: absent
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     purge_cidrs: true
   loop: "{{ _evpn_aws_infra_vpcs.vpcs }}"
   loop_control:
@@ -135,4 +135,4 @@
 
 - name: Done
   ansible.builtin.debug:
-    msg: "All AWS infrastructure for {{ evpn_aws_infra_project_name }} has been destroyed."
+    msg: "All AWS infrastructure for {{ evpn_aws_project_name }} has been destroyed."

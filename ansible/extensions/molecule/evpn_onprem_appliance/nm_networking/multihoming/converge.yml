@@ -8,7 +8,7 @@
     - name: Group the live instance and a stand-in peer
       ansible.builtin.add_host:
         name: "{{ item }}"
-        groups: onprem_appliances
+        groups: onprem
       loop: ["{{ inventory_hostname }}", appliance-peer]
 
 - name: Apply the multihoming networking configuration

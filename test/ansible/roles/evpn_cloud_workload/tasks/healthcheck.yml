@@ -7,7 +7,7 @@
     set -o pipefail;
     podman exec frr vtysh -c "show bgp summary json" |
     python3 -c "import sys,json; d=json.load(sys.stdin);
-    p=d['ipv4Unicast']['peers']['{{ hostvars[infra_relay_host].private_ip }}'];
+    p=d['ipv4Unicast']['peers']['{{ hostvars[infra_relay_host].evpn_bgp_ip }}'];
     assert p['state']=='Established', f'state={p[\"state\"]}'"
   changed_when: false
 
@@ -19,7 +19,7 @@
   register: _evpn_cloud_workload_remote_vtep
   changed_when: false
   failed_when: _evpn_cloud_workload_remote_vtep.stdout == ""
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "VNI {{ 10000 + item.vlan }} ({{ item.name }})"
 
@@ -28,6 +28,6 @@
   register: _evpn_cloud_workload_ping
   changed_when: false
   failed_when: _evpn_cloud_workload_ping.rc != 0
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.cloud_gateway }} → {{ item.onprem_gateway }}"

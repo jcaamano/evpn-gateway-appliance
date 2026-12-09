@@ -5,10 +5,10 @@ all:
     ansible_connection: ssh
     ansible_ssh_executable: /bin/false
     infra_relay_host: relay-valid
-    private_ip: 10.100.0.1
-    trunk_interface: eth1
+    evpn_bgp_ip: 10.100.0.1
+    evpn_trunk_interface: eth1
     tunnel:
-      type: ipsec
+      type: aws_vpn
       onprem_ip: 10.44.44.1
       network_cidr: 10.44.44.0/24
     _valid_bgp:
@@ -21,22 +21,22 @@ all:
         name: production
         subnet: 10.42.1.0/24
         onprem_gateway: 10.42.1.1
-    stretches: "{{ _valid_stretches }}"
+    evpn_stretches: "{{ _valid_stretches }}"
     evpn_onprem_appliance_ipsec: {}
   children:
     cloud_infra:
       hosts:
         relay-valid: {}
-    onprem_appliances:
+    onprem:
       hosts:
         appliance-valid:
           tunnel:
-            type: ipsec
+            type: aws_vpn
             onprem_ip: 10.44.44.1
             network_cidr: 10.44.44.1/32
         appliance-peer:
           tunnel:
-            type: ipsec
+            type: aws_vpn
             onprem_ip: 10.44.44.5
             network_cidr: 10.44.44.5/32
           bgp: {onprem_asn: 65045, infra_asn: 65100, workload_asn: 65200}

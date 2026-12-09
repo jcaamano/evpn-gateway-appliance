@@ -3,7 +3,7 @@
 # Usage: ansible-playbook playbooks/teardown.yml
 
 - name: Teardown on-prem appliance
-  hosts: onprem_appliances
+  hosts: onprem
   become: true
   tasks:
     - name: Tear down the on-prem appliance

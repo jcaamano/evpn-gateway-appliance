@@ -13,7 +13,7 @@
     # A baseline the on-prem role's argument specs accept; invalid cases override one part of it.
     _valid:
       infra_relay_host: infra-router
-      trunk_interface: trunk0
+      evpn_trunk_interface: trunk0
       tunnel:
         type: direct-connect
         onprem_ip: 10.44.44.1
@@ -24,7 +24,7 @@
         onprem_asn: 65044
         infra_asn: 65100
         workload_asn: 65200
-      stretches:
+      evpn_stretches:
         - vlan: 100
           name: production
           subnet: 10.42.1.0/24
@@ -34,66 +34,66 @@
       - description: a stretch on VLAN 1 (the trunk port's untagged/native VLAN)
         expect: must be 2-4094
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 1, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
       - description: a stretch above the 802.1Q VLAN range
         expect: must be 2-4094
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 4095, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
-      - description: two stretches on the same VLAN (same derived VNI, bridge and sub-interface)
+      - description: two evpn_stretches on the same VLAN (same derived VNI, bridge and sub-interface)
         expect: must be unique
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
             - {vlan: 100, name: staging, subnet: 10.42.2.0/24, onprem_gateway: 10.42.2.1, cloud_gateway: 10.42.2.2}
       - description: the same VLAN as an integer and a numeric string
         expect: must be unique
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
             - {vlan: "100", name: staging, subnet: 10.42.2.0/24, onprem_gateway: 10.42.2.1}
       - description: an empty stretch name
         expect: must not be empty
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: "", subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
       - description: duplicate stretch names
         expect: name must be unique
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
             - {vlan: 200, name: production, subnet: 10.42.2.0/24, onprem_gateway: 10.42.2.1}
       - description: duplicate stretch subnets
         expect: subnet must be unique
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
             - {vlan: 200, name: staging, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.2}
       - description: a stretch subnet with host bits set
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.5/24, onprem_gateway: 10.42.1.1}
       - description: an IPv6 stretch subnet
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: "fd00:42:1::/64", onprem_gateway: 10.42.1.1}
       - description: a malformed stretch subnet
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: not-a-subnet, onprem_gateway: 10.42.1.1}
       - description: a /31 stretch without the required usable host range
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/31, onprem_gateway: 10.42.1.1}
       - description: a /32 stretch without the required usable host range
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.1/32, onprem_gateway: 10.42.1.1}
       - description: an ASN below the valid range
         expect: integers between 1 and 4294967295
@@ -126,27 +126,27 @@
       - description: a stretch gateway outside its own subnet
         expect: must be a usable host inside its stretch subnet
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.43.1.1}
       - description: a gateway equal to its network address
         expect: must be a usable host inside its stretch subnet
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.0}
       - description: a gateway equal to its broadcast address
         expect: must be a usable host inside its stretch subnet
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.255}
       - description: a gateway carrying a prefix
         expect: must be a plain IPv4 address
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1/24}
       - description: a boolean instead of a gateway address
         expect: must be a plain IPv4 address
         vars:
-          stretches:
+          evpn_stretches:
             - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: false}
       - description: an on-prem tunnel address carrying a prefix
         expect: tunnel.onprem_ip must be a plain IPv4 address
@@ -196,8 +196,8 @@
         tasks_from: validate
       vars:
         infra_relay_host: "{{ _valid.infra_relay_host }}"
-        trunk_interface: "{{ _valid.trunk_interface }}"
-        stretches:
+        evpn_trunk_interface: "{{ _valid.evpn_trunk_interface }}"
+        evpn_stretches:
           - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
         bgp: {onprem_asn: 65044, infra_asn: 65100, workload_asn: 65200}
         tunnel: {type: direct-connect, onprem_ip: 10.44.44.1, cloud_ip: 10.44.44.2}
@@ -208,8 +208,8 @@
         tasks_from: validate
       vars:
         infra_relay_host: "{{ _valid.infra_relay_host }}"
-        trunk_interface: "{{ _valid.trunk_interface }}"
-        stretches:
+        evpn_trunk_interface: "{{ _valid.evpn_trunk_interface }}"
+        evpn_stretches:
           - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: configured-separately}
         bgp: {onprem_asn: "65044", infra_asn: 65100, workload_asn: 65200}
         tunnel: {type: wireguard, port: 51820, onprem_ip: 10.44.44.1, cloud_ip: 10.44.44.2}
@@ -220,10 +220,10 @@
         tasks_from: validate
       vars:
         infra_relay_host: "{{ _valid.infra_relay_host }}"
-        trunk_interface: "{{ _valid.trunk_interface }}"
-        stretches: "{{ _valid.stretches }}"
+        evpn_trunk_interface: "{{ _valid.evpn_trunk_interface }}"
+        evpn_stretches: "{{ _valid.evpn_stretches }}"
         bgp: "{{ _valid.bgp }}"
-        tunnel: {type: ipsec, onprem_ip: 10.44.44.1}
+        tunnel: {type: aws_vpn, onprem_ip: 10.44.44.1}
 
     - name: Accept the smallest supported stretch and VLAN and port boundaries
       ansible.builtin.include_role:
@@ -231,8 +231,8 @@
         tasks_from: validate
       vars:
         infra_relay_host: "{{ _valid.infra_relay_host }}"
-        trunk_interface: "{{ _valid.trunk_interface }}"
-        stretches:
+        evpn_trunk_interface: "{{ _valid.evpn_trunk_interface }}"
+        evpn_stretches:
           - {vlan: 2, name: production, subnet: 10.42.1.0/30, onprem_gateway: 10.42.1.1}
           - {vlan: 4094, name: staging, subnet: 10.42.2.0/30, onprem_gateway: 10.42.2.2}
         bgp: {onprem_asn: 1, infra_asn: 65100, workload_asn: 4294967295}
@@ -247,8 +247,8 @@
         tasks_from: validate
       vars:
         infra_relay_host: "{{ _valid.infra_relay_host }}"
-        trunk_interface: "{{ _valid.trunk_interface }}"
-        stretches: "{{ _valid.stretches }}"
+        evpn_trunk_interface: "{{ _valid.evpn_trunk_interface }}"
+        evpn_stretches: "{{ _valid.evpn_stretches }}"
         bgp: "{{ _valid.bgp | combine({'max_prefix': _max_prefix}) }}"
         tunnel: "{{ _valid.tunnel }}"
       loop: [1, 4294967295, "1", "4294967295"]

@@ -7,7 +7,7 @@ security groups, and (via `tasks/teardown.yml`) tears it all down again.
 See [`meta/argument_specs.yml`](meta/argument_specs.yml) for the full input
 schema.
 
-## AWS Site-to-Site VPN (`tunnel.type: ipsec`)
+## AWS Site-to-Site VPN (`tunnel.type: aws_vpn`)
 
 Two appliances form one Ethernet Segment pair with distinct VTEP addresses and customer
 gateway ASNs (`bgp.onprem_asn`), a shared LACP edge and shared anycast stretch gateways.
@@ -20,7 +20,7 @@ the infra EC2 instance apply only to WireGuard.
 
 | Input (host variables override per appliance) | Default | Contract for `ipsec` |
 | --- | --- | --- |
-| `evpn_aws_infra_vpn_customer_gateway_ip` | Empty | Required on-premises static public IPv4 address; validated before any AWS resource is created. |
+| `evpn_aws_vpn_customer_gateway_ip` | Empty | Required on-premises static public IPv4 address; validated before any AWS resource is created. |
 | `bgp.onprem_asn` | (required for `ipsec`) | Customer gateway BGP ASN. Keep it distinct from the TGW's default Amazon-side ASN (`64512`) and any VPC Route Server ASN reachable through the TGW, or BGP drops the routes as AS-path loops; preflight also rejects AWS's reserved 7224, 9059, 10124 and 17943. |
 | `evpn_aws_infra_vpn_tunnel_inside_cidrs` | `[169.254.10.0/30, 169.254.11.0/30]` | Exactly two distinct canonical /30 networks in `169.254.0.0/16`, excluding AWS reserved ranges. |
 
@@ -32,10 +32,10 @@ request/response bodies, including keys.
 Both tunnels pin the IKEv2 AES256-GCM-16/SHA2-256/DH14 profile and the lifetimes, rekey and DPD options in
 [`tasks/vpn.yml`](tasks/vpn.yml), and provisioning reads them back.
 
-Each host in `onprem_appliances` (or, without that group, the role values) gets its own customer gateway and
+Each host in `onprem` (or, without that group, the role values) gets its own customer gateway and
 VPN connection, tagged `Project: <project>` and `Name: <project>-cgw-<ip>` or `<project>-vpn-<ip>`, where
 `<ip>` is its customer gateway IP. Host variables override the
-`evpn_aws_infra_vpn_customer_gateway_ip` and `_tunnel_inside_cidrs` role values; preflight requires distinct
+`evpn_aws_vpn_customer_gateway_ip` and `_tunnel_inside_cidrs` role values; preflight requires distinct
 customer gateway IPs and inside networks across appliances (AWS requires inside networks unique per TGW). Each customer gateway uses a project-specific device name to prevent AWS deduplicating gateways across
 projects with the same IP and ASN ([CLI behavior](https://docs.aws.amazon.com/cli/latest/reference/ec2/create-customer-gateway.html)).
 Rerunning IPsec provisioning with any project VPN present fails at preflight before anything is created.
@@ -57,8 +57,8 @@ Reads the existing **available** VPNs tagged `Project: <project>` and
 `Name: <project>-vpn-<ip>`, and their TGW's Amazon-side ASN. A missing, duplicate
 or extra VPN (matched by that Name tag), or a customer gateway whose ASN differs from the inputs, fails
 before building the handoff.
-This entry point creates no AWS resources; set `evpn_aws_infra_aws_region`,
-`evpn_aws_infra_project_name` and each appliance's customer gateway IP and ASN to the
+This entry point creates no AWS resources; set `evpn_aws_region`,
+`evpn_aws_project_name` and each appliance's customer gateway IP and ASN to the
 provisioned values, and run it on localhost with `connection: local` and `become: false`. The
 `deploy.yml` playbook reads this handoff only for `ipsec` appliances without
 an inventory-supplied `evpn_onprem_appliance_ipsec`. It passes each appliance its
@@ -87,15 +87,15 @@ exist. It and the controller tasks need `ec2:DescribeVpnConnections` (provisioni
 and, for teardown with every transport, `ec2:DeleteVpnConnection`, `ec2:DescribeTransitGatewayAttachments` and
 `ec2:DeleteCustomerGateway`.
 
-## Required: `evpn_aws_infra_admin_cidr`
+## Required: `evpn_aws_admin_cidr`
 
 No safe default exists for admin-plane ingress (source-audit.md §1). Set:
 
 ```yaml
-evpn_aws_infra_admin_cidr: 203.0.113.4/32
+evpn_aws_admin_cidr: 203.0.113.4/32
 ```
 
-Set `evpn_aws_infra_allow_open_admin_cidr: true` only for a disposable lab —
+Set `evpn_aws_allow_open_admin_cidr: true` only for a disposable lab —
 never in CI.
 
 ## Inputs and returned facts

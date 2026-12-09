@@ -5,15 +5,15 @@ argument_specs:
     description:
       - >-
         Read-only validation suite. Tasks are conditional on inventory group
-        membership (cloud_infra, cloud_workload, onprem_appliances), so it is
+        membership (cloud_infra, cloud_workload, onprem), so it is
         safe to run against all hosts.
       - Workload peers are read from the cloud_workload inventory group.
     options:
-      stretches:
+      evpn_stretches:
         type: list
         elements: dict
         required: true
-        description: VLAN stretches extended between on-prem and cloud; the same list must be configured consistently across the fabric roles.
+        description: VLAN evpn_stretches extended between on-prem and cloud; the same list must be configured consistently across the fabric roles.
         options:
           vlan:
             type: int
@@ -35,11 +35,11 @@ argument_specs:
             type: str
             required: true
             description: Gateway IP on the cloud workload side for this stretch. Pinged to verify cloud gateway reachability.
-      evpn_health_check_vpn_telemetry:
+      evpn_aws_vpn_health_check:
         type: bool
         description: >-
           Run controller-side AWS VPN telemetry checks; requires ec2:DescribeVpnConnections credentials.
-          Defaults to true when tunnel.type is ipsec.
+          Defaults to true when tunnel.type is aws_vpn.
       tunnel:
         type: dict
         required: true
@@ -53,7 +53,7 @@ argument_specs:
           type:
             type: str
             required: true
-            choices: [wireguard, ipsec, direct-connect]
+            choices: [wireguard, aws_vpn, direct-connect]
             description: Transport type. Determines which transport-specific checks run.
           cloud_ip:
             type: str

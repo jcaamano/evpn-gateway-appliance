@@ -3,7 +3,7 @@
 # Usage: ansible-playbook playbooks/health-check.yml
 
 - name: Run health checks
-  hosts: cloud_infra:onprem_appliances
+  hosts: cloud_infra:onprem
   become: true
   roles:
     - evpn_health_check

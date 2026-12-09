@@ -18,21 +18,21 @@
       - item.subnet | ansible.utils.ipaddr('ipv4') is truthy
       - (item.subnet | ansible.utils.ipaddr('network/prefix')) == item.subnet
     fail_msg: >-
-      stretches[].subnet must be a canonical IPv4 network such as 10.42.1.0/24
+      evpn_stretches[].subnet must be a canonical IPv4 network such as 10.42.1.0/24
       (got {{ item.subnet | default('nothing') | to_json }}): the relay admits these networks
       behind the WireGuard tunnel.
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.name | default(item.subnet | default('stretch')) }}"
 
 - name: Require a plain IPv4 address for the relay router ID
   ansible.builtin.assert:
     that:
-      - private_ip | ansible.utils.ipv4('address') is truthy
-      - (private_ip | ansible.utils.ipv4('address')) == private_ip
+      - evpn_bgp_ip | ansible.utils.ipv4('address') is truthy
+      - (evpn_bgp_ip | ansible.utils.ipv4('address')) == evpn_bgp_ip
     fail_msg: >-
-      private_ip must be a plain IPv4 address without a prefix
-      (got {{ private_ip | to_json }}): it supplies the relay's BGP router ID.
+      evpn_bgp_ip must be a plain IPv4 address without a prefix
+      (got {{ evpn_bgp_ip | to_json }}): it supplies the relay's BGP router ID.
 
 - name: Require a plain IPv4 address for the on-prem tunnel endpoint
   ansible.builtin.assert:
@@ -128,11 +128,11 @@
       - _evpn_cloud_infra_peer_asn | int <= 4294967295
       - _evpn_cloud_infra_peer_asn | int not in [bgp.infra_asn | int, bgp.workload_asn | int]
     fail_msg: "Set a valid tunnel.onprem_ip and a distinct bgp.onprem_asn for {{ item }}."
-  loop: "{{ groups.get('onprem_appliances', []) }}"
+  loop: "{{ groups.get('onprem', []) }}"
 
 - name: Limit relay inventory to one appliance pair on a routed transport
   vars:
-    _evpn_cloud_infra_appliances: "{{ groups.get('onprem_appliances', []) }}"
+    _evpn_cloud_infra_appliances: "{{ groups.get('onprem', []) }}"
   ansible.builtin.assert:
     that:
       - _evpn_cloud_infra_appliances | length <= 2

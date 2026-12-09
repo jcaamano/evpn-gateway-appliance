@@ -11,7 +11,7 @@
         tasks_from: edge
 
 - name: Validate the two deployed appliances
-  hosts: onprem_appliances
+  hosts: onprem
   become: true
   gather_facts: true
   tasks:
@@ -26,12 +26,12 @@
   gather_facts: false
   vars:
     edge_ip: 10.42.1.10
-    workload_ip: "{{ (stretches | selectattr('vlan', 'equalto', 100) | first).cloud_gateway }}"
+    workload_ip: "{{ (evpn_stretches | selectattr('vlan', 'equalto', 100) | first).cloud_gateway }}"
     edge_mac: '02:00:5e:00:10:10'
     esi: '03:02:65:67:61:00:01:00:00:01'
     failed_vtep: "{{ hostvars['appliance-a'].tunnel.onprem_ip }}"
     surviving_vtep: "{{ hostvars['appliance-b'].tunnel.onprem_ip }}"
-    access_link: "{{ hostvars['appliance-a'].trunk_interface }}"
+    access_link: "{{ hostvars['appliance-a'].evpn_trunk_interface }}"
     ping_ok: '(?:^|\s)0(?:\.0+)?% packet loss(?:[,\s]|$)'
   tasks:
     - name: Run the multihoming workload checks

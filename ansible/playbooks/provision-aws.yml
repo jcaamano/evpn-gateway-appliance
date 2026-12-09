@@ -22,7 +22,7 @@
   roles:
     - role: evpn_aws_infra
       environment:
-        AWS_DEFAULT_REGION: "{{ evpn_aws_infra_aws_region }}"
+        AWS_DEFAULT_REGION: "{{ evpn_aws_region }}"
 
   post_tasks:
     - name: Update inventory file with new IPs

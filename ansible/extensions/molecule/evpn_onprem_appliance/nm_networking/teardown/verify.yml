@@ -22,7 +22,7 @@
 
     - name: Query each per-stretch VLAN interface
       ansible.builtin.command: ip link show trunk.{{ item.vlan }}
-      loop: "{{ stretches }}"
+      loop: "{{ evpn_stretches }}"
       loop_control:
         label: "trunk.{{ item.vlan }}"
       register: _vni
@@ -49,13 +49,13 @@
         fail_msg: "trunk-br is still present"
 
     - name: Query the trunk NIC
-      ansible.builtin.command: ip -o link show {{ trunk_interface }}
+      ansible.builtin.command: ip -o link show {{ evpn_trunk_interface }}
       register: _trunk
       changed_when: false
       failed_when: false
 
     - name: Verify the released profile is named after the physical NIC
-      ansible.builtin.command: nmcli connection show id {{ trunk_interface }}
+      ansible.builtin.command: nmcli connection show id {{ evpn_trunk_interface }}
       changed_when: false
 
     - name: Trunk NIC survives but is released (no bridge master)
@@ -63,7 +63,7 @@
         that:
           - _trunk.rc == 0
           - "'master' not in _trunk.stdout"
-        fail_msg: "{{ trunk_interface }} missing or still enslaved: rc={{ _trunk.rc }} '{{ _trunk.stdout }}'"
+        fail_msg: "{{ evpn_trunk_interface }} missing or still enslaved: rc={{ _trunk.rc }} '{{ _trunk.stdout }}'"
 
     # Check saved keyfiles too, since a stale controller reference can survive a reboot.
     - name: Search NetworkManager keyfiles for a lingering trunk-br reference

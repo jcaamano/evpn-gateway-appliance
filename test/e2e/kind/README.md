@@ -43,4 +43,4 @@ The relay routes `10.89.0.0/24` at the gateway. `group_vars` sets
 stage (see the topology header). The scenario's playbooks run
 `network.evpn_gateway_test.simulate` so the appliance gets `trunk0`, then
 `network.evpn_gateway.deploy`, which discovers the frr-k8s pods in
-`frr-k8s-system` (`frr_kubernetes_namespace` in the kind group_vars).
+`frr-k8s-system` (`evpn_bgp_workload_namespace` in the kind group_vars).

@@ -9,15 +9,15 @@ argument_specs:
         attribute-unchanged next-hop so VTEP IPs are preserved end-to-end.
       - Workload peers are read from the cloud_workload inventory group.
     options: &role_options
-      frr_kubernetes_namespace:
+      evpn_bgp_workload_namespace:
         type: str
         default: openshift-frr-k8s
         description: Namespace searched for frr-k8s pods.
-      frr_kubernetes_label:
+      evpn_bgp_workload_label:
         type: str
         default: app=frr-k8s
         description: Label selector matching frr-k8s pods.
-      private_ip:
+      evpn_bgp_ip:
         type: str
         required: true
         description: Private IP of the host this role runs on; used as the FRR relay's BGP router-id.
@@ -34,7 +34,7 @@ argument_specs:
           type:
             type: str
             required: true
-            choices: [wireguard, ipsec, direct-connect]
+            choices: [wireguard, aws_vpn, direct-connect]
             description: Shared fabric transport selector. This role configures the WireGuard endpoint only; other transports are provided separately.
           onprem_ip:
             type: str
@@ -75,12 +75,12 @@ argument_specs:
             type: int
             default: 1000
             description: Defensive maximum-prefix limit applied to EVPN neighbors.
-      stretches:
+      evpn_stretches:
         type: list
         elements: dict
         required: true
         description: >-
-          VLAN stretches extended between on-prem and cloud; the same list must
+          VLAN evpn_stretches extended between on-prem and cloud; the same list must
           be configured consistently across the fabric roles. Only subnet is
           used here, for the WireGuard AllowedIPs.
         options:

@@ -2,18 +2,18 @@
 # Required fields, supported shapes and choices are tested through the role, not by calling a
 # parallel validator. Each case must fail inside the native argument validator.
 _contract_cases:
-  - description: missing private_ip
-    omit: [private_ip]
-    expect: 'missing required arguments: private_ip'
+  - description: missing evpn_bgp_ip
+    omit: [evpn_bgp_ip]
+    expect: 'missing required arguments: evpn_bgp_ip'
   - description: missing tunnel
     omit: [tunnel]
     expect: 'missing required arguments: tunnel'
   - description: missing bgp
     omit: [bgp]
     expect: 'missing required arguments: bgp'
-  - description: missing stretches
-    omit: [stretches]
-    expect: 'missing required arguments: stretches'
+  - description: missing evpn_stretches
+    omit: [evpn_stretches]
+    expect: 'missing required arguments: evpn_stretches'
   - description: missing tunnel.type
     vars:
       tunnel: "{{ _valid.tunnel | dict2items | rejectattr('key', 'equalto', 'type') | items2dict }}"
@@ -52,12 +52,12 @@ _contract_cases:
     expect: "'bgp'.*cannot be converted to a dict"
   - description: a dictionary instead of the stretch list
     vars:
-      stretches: {subnet: 10.42.1.0/24}
-    expect: "'stretches'.*cannot be converted to a list"
+      evpn_stretches: {subnet: 10.42.1.0/24}
+    expect: "'evpn_stretches'.*cannot be converted to a list"
   - description: a non-dictionary stretch element
     vars:
-      stretches: [not-a-dictionary]
-    expect: "Elements value for option 'stretches'.*unable to convert to dict"
+      evpn_stretches: [not-a-dictionary]
+    expect: "Elements value for option 'evpn_stretches'.*unable to convert to dict"
   - description: a non-convertible ASN
     vars:
       bgp: {onprem_asn: not-an-asn, infra_asn: 65100, workload_asn: 65200}
@@ -73,7 +73,7 @@ _contract_cases:
   - description: an unknown global transport type
     vars:
       tunnel: {type: unsupported, onprem_ip: 10.44.44.1}
-    expect: 'value of type must be one of: wireguard, ipsec, direct-connect, got: unsupported'
+    expect: 'value of type must be one of: wireguard, aws_vpn, direct-connect, got: unsupported'
   - description: an invalid MTU choice
     vars:
       tunnel: "{{ _valid.tunnel | combine({'mtu_mode': 'jumbo'}) }}"
@@ -88,5 +88,5 @@ _contract_cases:
     expect: 'bgp.typo. Supported parameters include'
   - description: an unknown stretch option
     vars:
-      stretches: [{subnet: 10.42.1.0/24, typo: true}]
-    expect: 'stretches.typo. Supported parameters include'
+      evpn_stretches: [{subnet: 10.42.1.0/24, typo: true}]
+    expect: 'evpn_stretches.typo. Supported parameters include'

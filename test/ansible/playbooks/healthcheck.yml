@@ -31,7 +31,7 @@
         tasks_from: healthcheck
 
 - name: Simulated on-prem health checks
-  hosts: onprem_appliances
+  hosts: onprem
   become: true
   tasks:
     - name: Run simulated-VM health checks
@@ -45,16 +45,16 @@
   gather_facts: false
   vars:
     edge_ip: 10.42.1.10
-    workload_ip: "{{ (stretches | selectattr('vlan', 'equalto', 100) | first).cloud_gateway }}"
+    workload_ip: "{{ (evpn_stretches | selectattr('vlan', 'equalto', 100) | first).cloud_gateway }}"
     edge_mac: '02:00:5e:00:10:10'
     esi: '03:02:65:67:61:00:01:00:00:01'
     failed_vtep: "{{ hostvars['appliance-a'].tunnel.onprem_ip }}"
     surviving_vtep: "{{ hostvars['appliance-b'].tunnel.onprem_ip }}"
-    access_link: "{{ hostvars['appliance-a'].trunk_interface }}"
+    access_link: "{{ hostvars['appliance-a'].evpn_trunk_interface }}"
     ping_ok: '(?:^|\s)0(?:\.0+)?% packet loss(?:[,\s]|$)'
   tasks:
     - name: Run the IPsec tunnel fault check
       ansible.builtin.include_role:
         name: network.evpn_gateway_test.evpn_multihoming_test
         tasks_from: ipsec
-      when: tunnel.type == 'ipsec'
+      when: tunnel.type == 'aws_vpn'

@@ -5,23 +5,23 @@ argument_specs:
     description:
       - >-
         Emulates OpenShift's workload EVPN with a single workload-VPC VTEP:
-        host networking and FRR configuration for the stretches, and peering
+        host networking and FRR configuration for the evpn_stretches, and peering
         with the infra relay.
     options:
       infra_relay_host:
         type: str
         required: true
-        description: Inventory hostname of the infra-VPC relay peer; its private_ip host variable is used as the BGP neighbor address.
-      private_ip:
+        description: Inventory hostname of the infra-VPC relay peer; its evpn_bgp_ip host variable is used as the BGP neighbor address.
+      evpn_bgp_ip:
         type: str
         required: true
         description: Private IP of the host this role runs on; used as the VTEP's BGP router-id, VXLAN source and route distinguisher.
-      stretches:
+      evpn_stretches:
         type: list
         elements: dict
         required: true
         description: >-
-          VLAN stretches extended between on-prem and cloud; the same list must
+          VLAN evpn_stretches extended between on-prem and cloud; the same list must
           be configured consistently across the fabric roles. vlan, name, subnet
           and cloud_gateway are used to build the per-stretch VXLAN interfaces
           and bridges.

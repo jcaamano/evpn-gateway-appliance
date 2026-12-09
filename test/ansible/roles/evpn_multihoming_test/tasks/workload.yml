@@ -20,7 +20,7 @@
     - mac.type | default('') == 'local'
     - mac.esi | default('') == esi
     - not (mac.isDuplicate | default(true) | bool)
-  loop: "{{ groups['onprem_appliances'] }}"
+  loop: "{{ groups['onprem'] }}"
 
 - name: Discover the appliance uplink used by the lab
   ansible.builtin.command:

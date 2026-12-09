@@ -10,7 +10,7 @@
 #   unsafe         — underlay MTU < 1550, TCP MSS clamping + DF bit,
 #                    UDP > MTU is dropped, live migration will not work
 tunnel:
-  type: wireguard          # or 'ipsec' or 'direct-connect'
+  type: wireguard          # or 'aws_vpn' or 'direct-connect'
   mtu_mode: unsafe         # safe requires underlay MTU ≥ 1550
   onprem_ip: 10.44.44.1    # WG: tunnel address. IPSec/DX: VTEP loopback
   cloud_ip: 10.44.44.2     # WG: tunnel address. IPSec/DX: ignored
@@ -37,11 +37,11 @@ bgp:
   workload_asn: 65200
   # max_prefix: 1000   # Defensive backstop only; defaults to 1000 if omitted (source-audit.md §1).
 
-# IPsec: set evpn_aws_infra_vpn_customer_gateway_ip (per host in host_vars/ for several appliances).
+# IPsec: set evpn_aws_vpn_customer_gateway_ip (per host in host_vars/ for several appliances).
 # Each customer gateway uses bgp.onprem_asn.
 
 # ── VLAN Stretches ────────────────────────────────────────────
-stretches:
+evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24
@@ -66,4 +66,4 @@ monitoring:
   node_exporter: true
 
 # ── AWS admin-plane access (evpn_aws_infra role) ───────────────
-# evpn_aws_infra_admin_cidr: 203.0.113.4/32   # required by provision-aws.yml, no safe default (source-audit.md §1).
+# evpn_aws_admin_cidr: 203.0.113.4/32   # required by provision-aws.yml, no safe default (source-audit.md §1).

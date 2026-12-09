@@ -25,7 +25,7 @@
 - name: Remove AWS IPsec host configuration
   ansible.builtin.include_tasks: ipsec_absent.yml
 
-# Tear down the on-prem networking declaratively, mirroring deploy: render the template with no stretches
+# Tear down the on-prem networking declaratively, mirroring deploy: render the template with no evpn_stretches
 # and apply it. Release the physical trunk profile so settings inherited when it
 # was adopted, such as the MTU, survive teardown.
 - name: Read the current network state
@@ -78,7 +78,7 @@
         dest: /var/lib/ega/nmstate-teardown.yaml
         mode: "0600"
       vars:
-        stretches: []
+        evpn_stretches: []
         _evpn_onprem_appliance_teardown: true
         _evpn_onprem_appliance_release_profiles: "{{ _evpn_onprem_appliance_release_trunks }}"
 

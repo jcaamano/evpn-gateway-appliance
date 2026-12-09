@@ -8,10 +8,10 @@
         tasks_from: "{{ _entry_point }}"
       vars:
         infra_relay_host: "{{ _valid.infra_relay_host }}"
-        trunk_interface: "{{ _valid.trunk_interface }}"
+        evpn_trunk_interface: "{{ _valid.evpn_trunk_interface }}"
         tunnel: "{{ _case.vars.tunnel | default(_valid.tunnel) }}"
         bgp: "{{ _case.vars.bgp | default(_valid.bgp) }}"
-        stretches: "{{ _case.vars.stretches | default(_valid.stretches) }}"
+        evpn_stretches: "{{ _case.vars.evpn_stretches | default(_valid.evpn_stretches) }}"
 
     - name: "Fail when the role accepted {{ _case.description }}"
       ansible.builtin.fail:

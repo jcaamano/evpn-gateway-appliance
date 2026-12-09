@@ -8,33 +8,33 @@ log stdout informational
 no ipv6 forwarding
 !
 router bgp {{ bgp.workload_asn }}
- bgp router-id {{ private_ip }}
+ bgp router-id {{ evpn_bgp_ip }}
  bgp log-neighbor-changes
  bgp graceful-restart
  no bgp ebgp-requires-policy
  no bgp default ipv4-unicast
  !
 {% set infra_host = hostvars[infra_relay_host] %}
-{% set onprem_hosts = groups.get('onprem_appliances', []) %}
+{% set onprem_hosts = groups.get('onprem', []) %}
 {% set onprem_asns = onprem_hosts | map('extract', hostvars, ['bgp', 'onprem_asn']) | list if onprem_hosts else [bgp.onprem_asn] %}
- neighbor {{ infra_host.private_ip }} remote-as {{ bgp.infra_asn }}
- neighbor {{ infra_host.private_ip }} description infra-relay
- neighbor {{ infra_host.private_ip }} ebgp-multihop 4
+ neighbor {{ infra_host.evpn_bgp_ip }} remote-as {{ bgp.infra_asn }}
+ neighbor {{ infra_host.evpn_bgp_ip }} description infra-relay
+ neighbor {{ infra_host.evpn_bgp_ip }} ebgp-multihop 4
  !
  address-family ipv4 unicast
-  network {{ private_ip }}/32
-  neighbor {{ infra_host.private_ip }} activate
-  neighbor {{ infra_host.private_ip }} soft-reconfiguration inbound
+  network {{ evpn_bgp_ip }}/32
+  neighbor {{ infra_host.evpn_bgp_ip }} activate
+  neighbor {{ infra_host.evpn_bgp_ip }} soft-reconfiguration inbound
  exit-address-family
  !
  address-family l2vpn evpn
-  neighbor {{ infra_host.private_ip }} activate
-  neighbor {{ infra_host.private_ip }} maximum-prefix {{ bgp.max_prefix | default(1000) }}
+  neighbor {{ infra_host.evpn_bgp_ip }} activate
+  neighbor {{ infra_host.evpn_bgp_ip }} maximum-prefix {{ bgp.max_prefix | default(1000) }}
   advertise-all-vni
-{% for s in stretches %}
+{% for s in evpn_stretches %}
 {% set vni = 10000 + s.vlan %}
   vni {{ vni }}
-   rd {{ private_ip }}:{{ vni }}
+   rd {{ evpn_bgp_ip }}:{{ vni }}
    route-target import {{ bgp.workload_asn }}:{{ vni }}
 {% for asn in onprem_asns | map('int') | unique | sort %}
    route-target import {{ asn }}:{{ vni }}

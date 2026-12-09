@@ -7,7 +7,7 @@
   tasks:
     - name: Read the managed trunk profile UUID
       ansible.builtin.command: >-
-        nmcli --get-values connection.uuid connection show id ega-trunk-{{ trunk_interface }}
+        nmcli --get-values connection.uuid connection show id ega-trunk-{{ evpn_trunk_interface }}
       register: _multihoming_trunk_uuid
       changed_when: false
 
@@ -26,22 +26,22 @@
       changed_when: false
 
     - name: Read the active trunk profile UUID
-      ansible.builtin.command: nmcli --get-values GENERAL.CON-UUID device show {{ trunk_interface }}
+      ansible.builtin.command: nmcli --get-values GENERAL.CON-UUID device show {{ evpn_trunk_interface }}
       register: _active_trunk_uuid
       changed_when: false
 
     - name: Assert that the bridge uses the physical trunk and the bond is gone
       vars:
         _interfaces: "{{ (_network.stdout | from_json).interfaces }}"
-        _trunk: "{{ _interfaces | selectattr('name', 'equalto', trunk_interface) | first }}"
+        _trunk: "{{ _interfaces | selectattr('name', 'equalto', evpn_trunk_interface) | first }}"
         _bridge: "{{ _interfaces | selectattr('name', 'equalto', 'trunk-br') | first }}"
       ansible.builtin.assert:
         that:
           - _trunk.controller == 'trunk-br'
-          - _trunk['profile-name'] == 'ega-trunk-' ~ trunk_interface
+          - _trunk['profile-name'] == 'ega-trunk-' ~ evpn_trunk_interface
           - _multihoming_trunk_uuid.stdout | length > 0
           - _active_trunk_uuid.stdout == _multihoming_trunk_uuid.stdout
-          - trunk_interface in _bridge.bridge.port | map(attribute='name') | list
+          - evpn_trunk_interface in _bridge.bridge.port | map(attribute='name') | list
           - _interfaces | selectattr('name', 'equalto', 'trunk-bond1') | list | length == 0
 
 - name: Change the selected trunk and verify profile cleanup
@@ -76,17 +76,17 @@
       changed_when: false
 
     - name: Simulate removing the old trunk NIC
-      ansible.builtin.command: ip link delete {{ trunk_interface }}
+      ansible.builtin.command: ip link delete {{ evpn_trunk_interface }}
       changed_when: true
 
     - name: Verify the old profile still exists in NetworkManager
-      ansible.builtin.command: nmcli connection show id ega-trunk-{{ trunk_interface }}
+      ansible.builtin.command: nmcli connection show id ega-trunk-{{ evpn_trunk_interface }}
       changed_when: false
 
     - name: Verify the disconnected NIC is absent from the live network state
       ansible.builtin.command: nmstatectl show --json
       register: _disconnected_network
-      until: trunk_interface not in (_disconnected_network.stdout | from_json).interfaces | map(attribute='name')
+      until: evpn_trunk_interface not in (_disconnected_network.stdout | from_json).interfaces | map(attribute='name')
       retries: 5
       delay: 1
       changed_when: false
@@ -96,7 +96,7 @@
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: nm_networking
       vars:
-        trunk_interface: "{{ spare_trunk }}"
+        evpn_trunk_interface: "{{ spare_trunk }}"
 
     - name: List NetworkManager connections after changing the trunk
       ansible.builtin.command: nmcli -t -f NAME connection show
@@ -107,7 +107,7 @@
       ansible.builtin.assert:
         that:
           - ('ega-trunk-' ~ spare_trunk) in _connections.stdout_lines
-          - ('ega-trunk-' ~ trunk_interface) not in _connections.stdout_lines
+          - ('ega-trunk-' ~ evpn_trunk_interface) not in _connections.stdout_lines
 
 - name: Reconnect the original trunk
   hosts: ega-molecule

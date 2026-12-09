@@ -5,18 +5,18 @@ _contract_cases:
   - description: missing infra_relay_host
     omit: [infra_relay_host]
     expect: 'missing required arguments: infra_relay_host'
-  - description: missing trunk_interface
-    omit: [trunk_interface]
-    expect: 'missing required arguments: trunk_interface'
+  - description: missing evpn_trunk_interface
+    omit: [evpn_trunk_interface]
+    expect: 'missing required arguments: evpn_trunk_interface'
   - description: missing tunnel
     omit: [tunnel]
     expect: 'missing required arguments: tunnel'
   - description: missing bgp
     omit: [bgp]
     expect: 'missing required arguments: bgp'
-  - description: missing stretches
-    omit: [stretches]
-    expect: 'missing required arguments: stretches'
+  - description: missing evpn_stretches
+    omit: [evpn_stretches]
+    expect: 'missing required arguments: evpn_stretches'
   - description: missing tunnel.type
     vars:
       tunnel: "{{ _valid.tunnel | dict2items | rejectattr('key', 'equalto', 'type') | items2dict }}"
@@ -45,22 +45,22 @@ _contract_cases:
     vars:
       bgp: "{{ _valid.bgp | dict2items | rejectattr('key', 'equalto', 'workload_asn') | items2dict }}"
     expect: 'missing required arguments: workload_asn.*found in bgp'
-  - description: missing stretches[].vlan
+  - description: missing evpn_stretches[].vlan
     vars:
-      stretches: "{{ [_valid.stretches.0 | dict2items | rejectattr('key', 'equalto', 'vlan') | items2dict] }}"
-    expect: 'missing required arguments: vlan.*found in stretches'
-  - description: missing stretches[].name
+      evpn_stretches: "{{ [_valid.evpn_stretches.0 | dict2items | rejectattr('key', 'equalto', 'vlan') | items2dict] }}"
+    expect: 'missing required arguments: vlan.*found in evpn_stretches'
+  - description: missing evpn_stretches[].name
     vars:
-      stretches: "{{ [_valid.stretches.0 | dict2items | rejectattr('key', 'equalto', 'name') | items2dict] }}"
-    expect: 'missing required arguments: name.*found in stretches'
-  - description: missing stretches[].subnet
+      evpn_stretches: "{{ [_valid.evpn_stretches.0 | dict2items | rejectattr('key', 'equalto', 'name') | items2dict] }}"
+    expect: 'missing required arguments: name.*found in evpn_stretches'
+  - description: missing evpn_stretches[].subnet
     vars:
-      stretches: "{{ [_valid.stretches.0 | dict2items | rejectattr('key', 'equalto', 'subnet') | items2dict] }}"
-    expect: 'missing required arguments: subnet.*found in stretches'
-  - description: missing stretches[].onprem_gateway
+      evpn_stretches: "{{ [_valid.evpn_stretches.0 | dict2items | rejectattr('key', 'equalto', 'subnet') | items2dict] }}"
+    expect: 'missing required arguments: subnet.*found in evpn_stretches'
+  - description: missing evpn_stretches[].onprem_gateway
     vars:
-      stretches: "{{ [_valid.stretches.0 | dict2items | rejectattr('key', 'equalto', 'onprem_gateway') | items2dict] }}"
-    expect: 'missing required arguments: onprem_gateway.*found in stretches'
+      evpn_stretches: "{{ [_valid.evpn_stretches.0 | dict2items | rejectattr('key', 'equalto', 'onprem_gateway') | items2dict] }}"
+    expect: 'missing required arguments: onprem_gateway.*found in evpn_stretches'
   - description: a list instead of the tunnel dictionary
     vars:
       tunnel: [not-a-dictionary]
@@ -71,17 +71,17 @@ _contract_cases:
     expect: "'bgp'.*cannot be converted to a dict"
   - description: a dictionary instead of the stretch list
     vars:
-      stretches: {vlan: 100}
-    expect: "'stretches'.*cannot be converted to a list"
+      evpn_stretches: {vlan: 100}
+    expect: "'evpn_stretches'.*cannot be converted to a list"
   - description: a non-dictionary stretch element
     vars:
-      stretches: [not-a-dictionary]
-    expect: "Elements value for option 'stretches'.*unable to convert to dict"
+      evpn_stretches: [not-a-dictionary]
+    expect: "Elements value for option 'evpn_stretches'.*unable to convert to dict"
   - description: a non-convertible VLAN
     vars:
-      stretches:
+      evpn_stretches:
         - {vlan: not-a-vlan, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
-    expect: "'vlan'.*found in 'stretches'.*cannot be converted to an int"
+    expect: "'vlan'.*found in 'evpn_stretches'.*cannot be converted to an int"
   - description: a non-convertible ASN
     vars:
       bgp: {onprem_asn: not-an-asn, infra_asn: 65100, workload_asn: 65200}
@@ -97,7 +97,7 @@ _contract_cases:
   - description: an unknown global transport type
     vars:
       tunnel: {type: unsupported, onprem_ip: 10.44.44.1, cloud_ip: 10.44.44.2}
-    expect: 'value of type must be one of: wireguard, ipsec, direct-connect, got: unsupported'
+    expect: 'value of type must be one of: wireguard, aws_vpn, direct-connect, got: unsupported'
   - description: an invalid MTU choice
     vars:
       tunnel: "{{ _valid.tunnel | combine({'mtu_mode': 'jumbo'}) }}"
@@ -112,6 +112,6 @@ _contract_cases:
     expect: 'bgp.typo. Supported parameters include'
   - description: a configured VNI rather than a derived VNI
     vars:
-      stretches:
+      evpn_stretches:
         - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, vni: 10100}
-    expect: 'stretches.vni. Supported parameters include'
+    expect: 'evpn_stretches.vni. Supported parameters include'

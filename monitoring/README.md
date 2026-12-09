@@ -113,7 +113,7 @@ To use it:
    report a `vxlanN` or `wg0` device, so it does not list an appliance with no stretch and no
    tunnel, or a target that was down for the whole time range.
 2. Import `dashboards/appliance.json` and select the Prometheus data source, jobs and
-   instances. Set **Physical trunk** to the interface name from `trunk_interface` to
+   instances. Set **Physical trunk** to the interface name from `evpn_trunk_interface` to
    show that NIC in the link-state panels.
 
 The carrier-changes panel counts per interval, as described under FRR and EVPN.

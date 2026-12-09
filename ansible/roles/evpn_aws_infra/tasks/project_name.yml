@@ -4,6 +4,6 @@
 - name: Validate the project name used in AWS tag filters
   ansible.builtin.assert:
     that:
-      - evpn_aws_infra_project_name is string
-      - evpn_aws_infra_project_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*\Z')
-    fail_msg: Set evpn_aws_infra_project_name to letters, digits, '.', '_' and '-', starting with a letter or digit.
+      - evpn_aws_project_name is string
+      - evpn_aws_project_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*\Z')
+    fail_msg: Set evpn_aws_project_name to letters, digits, '.', '_' and '-', starting with a letter or digit.

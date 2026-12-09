@@ -1,7 +1,7 @@
 ---
 - name: Discover the peer appliance and Ethernet Segment identity
   ansible.builtin.set_fact:
-    peer_ip: "{{ hostvars[groups['onprem_appliances'] | reject('equalto', inventory_hostname) | first].tunnel.onprem_ip }}"
+    peer_ip: "{{ hostvars[groups['onprem'] | reject('equalto', inventory_hostname) | first].tunnel.onprem_ip }}"
 
 - name: Read the rendered FRR configuration
   ansible.builtin.slurp:
@@ -96,7 +96,7 @@
   until:
     - evpn_type1.rc == 0
     - "'03:02:65:67:61:00:01:00:00:01' in evpn_type1.stdout"
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
 
 - name: Verify Type-4 discovery and the expected DF role on each appliance
   vars:
@@ -109,7 +109,7 @@
   until:
     - es_state.rc == 0
     - "'operUp' in es.flags | default([])"
-    - es.vniCount == stretches | length
+    - es.vniCount == evpn_stretches | length
     - >-
       es.vteps | default([]) | selectattr('vtep', 'equalto', peer_ip)
       | selectattr('dfPreference', 'defined') | list | length == 1

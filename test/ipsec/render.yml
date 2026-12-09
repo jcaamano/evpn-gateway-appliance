@@ -4,7 +4,7 @@
   ansible.builtin.import_playbook: ../../ansible/playbooks/validate_inputs.yml
 
 - name: Render both IPsec appliances
-  hosts: onprem_appliances
+  hosts: onprem
   connection: local
   gather_facts: false
   vars_files:
@@ -29,7 +29,7 @@
     - name: Require a shared ES and anycast gateway with independent VTEPs and VPNs
       ansible.builtin.assert:
         that:
-          - groups.onprem_appliances | length == 2
+          - groups.onprem | length == 2
           - _evpn_onprem_appliance_uplinks == ['ipsec1', 'ipsec2']
           - "'cloud_ip' not in tunnel"
           - "'interface trunk-bond1\n evpn mh es-id 1\n evpn mh es-sys-mac 02:65:67:61:00:01' in _frr"
@@ -76,13 +76,13 @@
           - "('neighbor ' ~ hostvars[item].tunnel.onprem_ip ~ ' remote-as ' ~ hostvars[item].bgp.onprem_asn) in _relay"
           - "('neighbor ' ~ hostvars[item].tunnel.onprem_ip ~ ' attribute-unchanged next-hop') in _relay"
           - "('route-target import ' ~ hostvars[item].bgp.onprem_asn ~ ':10100') in _workload"
-      loop: "{{ groups.onprem_appliances }}"
+      loop: "{{ groups.onprem }}"
 
 - name: Render the four-tunnel AWS endpoint
   hosts: localhost
   gather_facts: false
   vars:
-    evpn_aws_vpn_sim_vpns: "{{ groups.onprem_appliances | map('extract', hostvars, 'evpn_onprem_appliance_ipsec') | list }}"
+    evpn_aws_vpn_sim_vpns: "{{ groups.onprem | map('extract', hostvars, 'evpn_onprem_appliance_ipsec') | list }}"
     _responder: "{{ lookup('ansible.builtin.template', '../../test/ansible/roles/evpn_aws_vpn_sim/templates/ipsec.conf.j2') }}"
     _tgw: "{{ lookup('ansible.builtin.template', '../../test/ansible/roles/evpn_aws_vpn_sim/templates/frr.conf.j2') }}"
   tasks:

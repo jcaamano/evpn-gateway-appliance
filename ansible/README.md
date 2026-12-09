@@ -3,7 +3,7 @@
 Deploys and configures the EVPN Gateway Appliance (EGA) fabric: the on-prem
 appliance, the AWS infra/workload relays, and the BGP EVPN sessions
 connecting them, using FRR over WireGuard (development/test only) or an AWS
-Site-to-Site IPsec VPN with on-prem Libreswan (`tunnel.type: ipsec`, not yet qualified).
+Site-to-Site IPsec VPN with on-prem Libreswan (`tunnel.type: aws_vpn`, not yet qualified).
 
 Collection FQCN: `network.evpn_gateway`.
 
@@ -83,10 +83,10 @@ The machine running these playbooks needs:
   controller account's credential provider chain.
   IPsec deploy/health checks also need AWS read access unless the handoff is supplied and telemetry disabled;
   see [VPN handoff and status](roles/evpn_aws_infra/README.md#read-only-vpn-handoff-tasks_from-vpn_handoff).
-- **SSH** — the EC2 key pair named by `evpn_aws_infra_ssh_key_name` must exist in AWS, with
+- **SSH** — the EC2 key pair named by `evpn_aws_ssh_key_name` must exist in AWS, with
   its private key available to your environment (e.g. loaded into ssh-agent).
 - **Kubernetes** — a kubeconfig on the controller, plus
-  `frr_kubernetes_namespace` and `frr_kubernetes_label`: when the
+  `evpn_bgp_workload_namespace` and `evpn_bgp_workload_label`: when the
   `cloud_workload` inventory group is empty, the cloud infra role reads
   running frr-k8s pods from the cluster to populate it.
 
@@ -111,8 +111,8 @@ ansible-playbook playbooks/deploy.yml
 ansible-playbook playbooks/health-check.yml
 ```
 
-For the AWS Site-to-Site VPN, set `tunnel.type: ipsec` and
-`evpn_aws_infra_vpn_customer_gateway_ip` (the appliance's static public IPv4
+For the AWS Site-to-Site VPN, set `tunnel.type: aws_vpn` and
+`evpn_aws_vpn_customer_gateway_ip` (the appliance's static public IPv4
 address) before provisioning, then run the same playbooks. To tear down, run
 `teardown.yml` before `teardown-aws.yml`. Provisioning is not rerunnable, so to
 change transport, tear down and provision again.
@@ -121,9 +121,9 @@ Two appliances form one multihoming Ethernet Segment pair: distinct VTEP address
 Each retains its own customer gateway and VPN connection (two tunnels); advertise distinct
 VTEP networks inside the shared `tunnel.network_cidr`. The workload imports every appliance ASN. Without `inventory/hosts.yml`,
 the generated inventory makes the control node the appliance. For a remote appliance,
-write that inventory before the first provision, listing it under `onprem_appliances`.
+write that inventory before the first provision, listing it under `onprem`.
 Keep per-host settings in `inventory/host_vars/<host>.yml`; provisioning preserves only
-`ansible_host`, `ansible_connection` and `trunk_interface`.
+`ansible_host`, `ansible_connection` and `evpn_trunk_interface`.
 
 ## Teardown
 
@@ -149,14 +149,14 @@ resources.
 ## Required variables
 
 See each role's `meta/argument_specs.yml` for its full schema. The shared
-ones (`tunnel`, `bgp`, `stretches`) are normally set once in
+ones (`tunnel`, `bgp`, `evpn_stretches`) are normally set once in
 `inventory/group_vars/all.yml`. Notably:
 
-- **`evpn_aws_infra_admin_cidr`** has no safe default — `evpn_aws_infra`
+- **`evpn_aws_admin_cidr`** has no safe default — `evpn_aws_infra`
   fails closed until you set it, unless you explicitly set
-  **`evpn_aws_infra_allow_open_admin_cidr: true`** to allow `0.0.0.0/0`
+  **`evpn_aws_allow_open_admin_cidr: true`** to allow `0.0.0.0/0`
   (disposable labs only). See that role's README.
-- **`evpn_aws_infra_aws_region`** — cross-check it matches the region you intend to
+- **`evpn_aws_region`** — cross-check it matches the region you intend to
   provision in.
 
 ## Input validation
@@ -191,7 +191,7 @@ specifically:
 - Use the embedded payload's FRR version instead of deriving a version from an
   inventory image tag.
 - Replaced hardcoded WireGuard `AllowedIPs` CIDRs with values derived from
-  `stretches` (server side) and the
+  `evpn_stretches` (server side) and the
   `infra_vpc_cidr`/`workload_vpc_cidr`/`ocp_pod_network_cidr` variables
   (client side) — all three default to their previous hardcoded values if
   left unset.
@@ -199,7 +199,7 @@ specifically:
   (`ansible.utils.ipaddr`/`ipmath` now read the actual prefix length from each
   stretch's `subnet`) and the regex-derived on-prem tunnel `/24` (now the
   explicit `tunnel.network_cidr` variable, defaulting to the previous
-  `10.44.44.0/24`) — so non-`/24` stretches and tunnel subnets are no longer
+  `10.44.44.0/24`) — so non-`/24` evpn_stretches and tunnel subnets are no longer
   silently mishandled.
 - Added `ansible.utils` (used via `ipsubnet` but undeclared) to
   `galaxy.yml` dependencies.

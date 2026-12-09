@@ -7,22 +7,22 @@
     - ../resources/deploy_vars.yml
   tasks:
     - name: Read the managed trunk profile UUID
-      ansible.builtin.command: nmcli --get-values connection.uuid connection show id ega-trunk-{{ trunk_interface }}
+      ansible.builtin.command: nmcli --get-values connection.uuid connection show id ega-trunk-{{ evpn_trunk_interface }}
       register: _trunk_before
       changed_when: false
 
-    - name: Reconcile without stretches twice
+    - name: Reconcile without evpn_stretches twice
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: nm_networking
       vars:
-        stretches: []
+        evpn_stretches: []
       loop: [first_apply, reapply]
       loop_control:
         loop_var: _release_pass
 
     - name: Read the released trunk's original settings
-      ansible.builtin.command: nmcli --get-values connection.uuid,802-3-ethernet.mtu connection show id {{ trunk_interface }}
+      ansible.builtin.command: nmcli --get-values connection.uuid,802-3-ethernet.mtu connection show id {{ evpn_trunk_interface }}
       register: _released_trunk
       changed_when: false
 
@@ -30,13 +30,13 @@
       ansible.builtin.assert:
         that: _released_trunk.stdout_lines == [_trunk_before.stdout, '1450']
 
-    - name: Restore the baseline stretches for the modification test
+    - name: Restore the baseline evpn_stretches for the modification test
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: nm_networking
 
 # Apply config B over the already-converged baseline — the reconcile's MODIFY path. Runs the same
-# networking reconcile the product uses (tasks_from: nm_networking), just with the modified stretches
+# networking reconcile the product uses (tasks_from: nm_networking), just with the modified evpn_stretches
 # (config B); verify then asserts it converged to B (added/removed/changed), including the trunk-br
 # self-VLANs.
 - name: Side effect — re-converge with the modified config (config B)

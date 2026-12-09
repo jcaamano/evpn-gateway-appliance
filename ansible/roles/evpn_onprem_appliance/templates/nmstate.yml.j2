@@ -9,10 +9,10 @@
 # Two things nmstate cannot express, handled by dispatchers: trunk-br's own VLAN membership
 # and the VXLAN neigh_suppress flag.
 #
-# With no stretches, render the IPsec VTEP if needed and reconcile the release,
+# With no evpn_stretches, render the IPsec VTEP if needed and reconcile the release,
 # detach, and absence lists.
-{% set ipsec = (tunnel | default({})).type | default('wireguard') == 'ipsec' and not (_evpn_onprem_appliance_teardown | default(false)) %}
-{% if ipsec or stretches or _evpn_onprem_appliance_release_profiles | default([])
+{% set ipsec = (tunnel | default({})).type | default('wireguard') == 'aws_vpn' and not (_evpn_onprem_appliance_teardown | default(false)) %}
+{% if ipsec or evpn_stretches or _evpn_onprem_appliance_release_profiles | default([])
       or _evpn_onprem_appliance_detach | default([]) or _evpn_onprem_appliance_absent | default([]) %}
 interfaces:
 {% else %}
@@ -32,8 +32,8 @@ interfaces: []
           prefix-length: 32
     ipv6: {enabled: false}
 {% endif %}
-{% if stretches | length > 0 %}
-  - name: {{ trunk_interface }}
+{% if evpn_stretches | length > 0 %}
+  - name: {{ evpn_trunk_interface }}
     state: up
     profile-name: {{ _evpn_onprem_appliance_trunk_profile }}
 {% if _evpn_onprem_appliance_multihoming %}
@@ -52,7 +52,7 @@ interfaces: []
         min_links: 1
         xmit_hash_policy: layer3+4
       port:
-        - {{ trunk_interface }}
+        - {{ evpn_trunk_interface }}
 {% endif %}
   - name: trunk-br
     type: linux-bridge
@@ -68,16 +68,16 @@ interfaces: []
           vlan:
             mode: trunk
             trunk-tags:
-{% for s in stretches %}
+{% for s in evpn_stretches %}
               - id: {{ s.vlan }}
 {% endfor %}
-{% for s in stretches %}
+{% for s in evpn_stretches %}
         - name: vxlan{{ 10000 + s.vlan }}
           vlan:
             mode: access
             tag: {{ s.vlan }}
 {% endfor %}
-{% for s in stretches %}
+{% for s in evpn_stretches %}
 {% set vni = 10000 + s.vlan %}
   - name: trunk.{{ s.vlan }}
     type: vlan

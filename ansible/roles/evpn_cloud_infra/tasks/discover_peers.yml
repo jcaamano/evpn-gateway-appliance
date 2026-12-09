@@ -5,9 +5,9 @@
   kubernetes.core.k8s_info:
     api_version: v1
     kind: Pod
-    namespace: "{{ frr_kubernetes_namespace | default('openshift-frr-k8s') }}"
+    namespace: "{{ evpn_bgp_workload_namespace | default('openshift-frr-k8s') }}"
     label_selectors:
-      - "{{ frr_kubernetes_label | default('app=frr-k8s') }}"
+      - "{{ evpn_bgp_workload_label | default('app=frr-k8s') }}"
     field_selectors:
       - status.phase=Running
   delegate_to: localhost
@@ -18,15 +18,15 @@
   ansible.builtin.assert:
     that: _evpn_cloud_infra_frr_pods.resources | length > 0
     fail_msg: >-
-      No running frr-k8s pods in {{ frr_kubernetes_namespace | default('openshift-frr-k8s') }}
-      with selector {{ frr_kubernetes_label | default('app=frr-k8s') }};
+      No running frr-k8s pods in {{ evpn_bgp_workload_namespace | default('openshift-frr-k8s') }}
+      with selector {{ evpn_bgp_workload_label | default('app=frr-k8s') }};
       record the workload peers in the cloud_workload inventory group instead.
 
 - name: Populate cloud_workload from frr-k8s nodes
   ansible.builtin.add_host:
     name: "{{ item.spec.nodeName }}"
     groups: cloud_workload
-    private_ip: "{{ item.status.hostIP }}"
+    evpn_bgp_ip: "{{ item.status.hostIP }}"
   loop: "{{ _evpn_cloud_infra_frr_pods.resources }}"
   loop_control:
     label: "{{ item.spec.nodeName }}"

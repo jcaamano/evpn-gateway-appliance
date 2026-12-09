@@ -95,7 +95,7 @@ takes over.
   advertisements or raise the limit, then `clear bgp vrf VRF PEER`.
 - For the appliance's relay peer, `wg show wg0`: a `latest handshake` older than about 3
   minutes means the tunnel is down. Check the underlay route and UDP reachability to the
-  WireGuard endpoint, then `ping` the peer address over the tunnel. With `tunnel.type: ipsec`,
+  WireGuard endpoint, then `ping` the peer address over the tunnel. With `tunnel.type: aws_vpn`,
   check `ipsec trafficstatus` for both `ega-aws-1` and `ega-aws-2`, that both AWS underlay
   peers are Established (`show bgp summary`), then ping the peer from the VTEP address
   (`ping -I TUNNEL_ONPREM_IP PEER`; other sources get no reply over the VPN).

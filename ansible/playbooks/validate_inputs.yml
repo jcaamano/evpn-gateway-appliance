@@ -17,7 +17,7 @@
         tasks_from: validate
 
 - name: Validate the on-prem appliance inputs
-  hosts: onprem_appliances
+  hosts: onprem
   any_errors_fatal: true
   connection: local
   become: false

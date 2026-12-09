@@ -68,7 +68,7 @@
         "name": "trunk_port",
         "label": "Physical trunk",
         "type": "textbox",
-        "description": "Set to the appliance's configured trunk_interface.",
+        "description": "Set to the appliance's configured evpn_trunk_interface.",
         "query": "",
         "current": {
           "text": "",

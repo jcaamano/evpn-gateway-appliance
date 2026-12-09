@@ -1,7 +1,7 @@
 ! On-prem EVPN Appliance — VTEP endpoint
 ! Managed by Ansible — do not edit manually
 !
-{% if tunnel.type == 'ipsec' %}
+{% if tunnel.type == 'aws_vpn' %}
 ! AWS underlay IPv4 policy is limited to the VTEP network outbound and VPC networks inbound; EVPN maximum-prefix remains a defensive backstop.
 {% else %}
 ! KNOWN OPEN ITEM: no route-map/prefix-list policy; maximum-prefix below is only a defensive backstop (source-audit.md §1, "No BGP policy or limits").
@@ -26,8 +26,8 @@ exit
 !
 {% endfor %}
 {% endif %}
-{% set evpn_peer = hostvars[infra_relay_host].private_ip if tunnel.type == 'ipsec' else tunnel.cloud_ip %}
-{% if tunnel.type == 'ipsec' %}
+{% set evpn_peer = hostvars[infra_relay_host].evpn_bgp_ip if tunnel.type == 'aws_vpn' else tunnel.cloud_ip %}
+{% if tunnel.type == 'aws_vpn' %}
 ip prefix-list EGA-AWS-OUT seq 5 permit {{ tunnel.network_cidr | default('10.44.44.0/24') }}
 ip prefix-list EGA-AWS-IN seq 5 permit {{ infra_vpc_cidr | default('10.100.0.0/16') }}
 ip prefix-list EGA-AWS-IN seq 10 permit {{ workload_vpc_cidr | default('10.200.0.0/16') }}
@@ -40,7 +40,7 @@ router bgp {{ bgp.onprem_asn }}
  no bgp ebgp-requires-policy
  no bgp default ipv4-unicast
  !
-{% if tunnel.type == 'ipsec' %}
+{% if tunnel.type == 'aws_vpn' %}
 {# AWS VPN BGP uses keepalive 10 s and hold 30 s. No graceful restart toward AWS: as its helper, AWS would keep
    routing to the appliance through a failed tunnel after the hold time instead of moving to the other one. #}
 {% for t in _evpn_onprem_appliance_ipsec_peers %}
@@ -57,14 +57,14 @@ router bgp {{ bgp.onprem_asn }}
 {% if _evpn_onprem_appliance_multihoming %}
  neighbor {{ evpn_peer }} bfd
 {% endif %}
-{% if tunnel.type == 'ipsec' %}
+{% if tunnel.type == 'aws_vpn' %}
  neighbor {{ evpn_peer }} ebgp-multihop 4
  neighbor {{ evpn_peer }} update-source {{ tunnel.onprem_ip }}
 {% endif %}
  !
  address-family ipv4 unicast
   network {{ tunnel.network_cidr | default('10.44.44.0/24') }}
-{% if tunnel.type == 'ipsec' %}
+{% if tunnel.type == 'aws_vpn' %}
 {% for t in _evpn_onprem_appliance_ipsec_peers %}
   neighbor {{ t.aws_inside_ip }} activate
   neighbor {{ t.aws_inside_ip }} prefix-list EGA-AWS-OUT out
@@ -81,11 +81,11 @@ router bgp {{ bgp.onprem_asn }}
   neighbor {{ evpn_peer }} activate
   neighbor {{ evpn_peer }} maximum-prefix {{ bgp.max_prefix | default(1000) }}
   advertise-all-vni
-{% for s in stretches %}
+{% for s in evpn_stretches %}
 {% set vni = 10000 + s.vlan %}
   vni {{ vni }}
    rd {{ tunnel.onprem_ip }}:{{ vni }}
-{% for asn in groups['onprem_appliances'] | map('extract', hostvars, ['bgp', 'onprem_asn']) | map('int') | unique | sort %}
+{% for asn in groups['onprem'] | map('extract', hostvars, ['bgp', 'onprem_asn']) | map('int') | unique | sort %}
    route-target import {{ asn }}:{{ vni }}
 {% endfor %}
    route-target import {{ bgp.workload_asn }}:{{ vni }}

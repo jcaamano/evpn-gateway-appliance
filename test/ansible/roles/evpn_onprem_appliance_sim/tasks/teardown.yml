@@ -6,13 +6,13 @@
 
 - name: Remove simulated host namespaces (also removes their host veths)
   ansible.builtin.command: ip netns del vm-{{ item.name }}
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "vm-{{ item.name }}"
   failed_when: false
   changed_when: false
 
-- name: Remove CPE uplink veth (also removes the appliance-side trunk_interface)
+- name: Remove CPE uplink veth (also removes the appliance-side evpn_trunk_interface)
   ansible.builtin.command: ip link del cpe-uplink
   failed_when: false
   changed_when: false

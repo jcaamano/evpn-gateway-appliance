@@ -18,18 +18,18 @@
     name: >-
       {{ ['podman', 'tcpdump', 'traceroute', 'mtr', 'bind-utils', 'nmstate']
          + (['wireguard-tools'] if tunnel.type == 'wireguard' else [])
-         + (['libreswan'] if tunnel.type == 'ipsec' else []) }}
+         + (['libreswan'] if tunnel.type == 'aws_vpn' else []) }}
     state: present
   when: ansible_facts.pkg_mgr in ['dnf', 'dnf5', 'yum']
 
 - name: Configure AWS IPsec tunnels
   ansible.builtin.include_tasks: ipsec.yml
-  when: tunnel.type == 'ipsec'
+  when: tunnel.type == 'aws_vpn'
 
 # A host switched from IPsec would otherwise keep the AWS tunnels and their keys.
 - name: Remove AWS IPsec configuration for other transports
   ansible.builtin.include_tasks: ipsec_absent.yml
-  when: tunnel.type != 'ipsec'
+  when: tunnel.type != 'aws_vpn'
 
 - name: Enable IP forwarding
   ansible.posix.sysctl:

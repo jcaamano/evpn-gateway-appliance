@@ -19,7 +19,7 @@ bgp:
   infra_asn: 65100
   workload_asn: 65200
 
-stretches:
+evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24
@@ -33,5 +33,5 @@ monitoring:
 
 
 # frr-k8s pod discovery inputs for the cloud infra role.
-frr_kubernetes_namespace: frr-k8s-system
-frr_kubernetes_label: app=frr-k8s
+evpn_bgp_workload_namespace: frr-k8s-system
+evpn_bgp_workload_label: app=frr-k8s

@@ -1,12 +1,12 @@
 ---
-# Config B for the modify scenario: applied over the baseline (deploy_vars.yml / config A, stretches
+# Config B for the modify scenario: applied over the baseline (deploy_vars.yml / config A, evpn_stretches
 # 100/200/300) to exercise the reconcile's MODIFY path — remove a stretch (300), add one (400), and
-# change an existing SVI (stretch 100: .1 -> .254). trunk_interface and tunnel are unchanged from A.
-trunk_interface: trunk0
+# change an existing SVI (stretch 100: .1 -> .254). evpn_trunk_interface and tunnel are unchanged from A.
+evpn_trunk_interface: trunk0
 tunnel:
   type: wireguard
   onprem_ip: 10.44.44.1
-stretches:
+evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24

@@ -2,7 +2,7 @@
 # Each appliance has its own VPN connection (customer gateway, two tunnels) and its own VTEP network inside the
 # shared tunnel.network_cidr in group_vars/all/ipsec.yml, so it keeps a full copy of tunnel here.
 tunnel:
-  type: ipsec
+  type: aws_vpn
   mtu_mode: unsafe
   onprem_ip: 10.44.44.5
   network_cidr: 10.44.44.5/32

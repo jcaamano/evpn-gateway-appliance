@@ -5,7 +5,7 @@
     - network.evpn_gateway.evpn_cloud_infra
 
 - name: Deploy the on-prem appliance
-  hosts: onprem_appliances
+  hosts: onprem
   pre_tasks:
     - name: Resolve the relay endpoint on the container underlay
       ansible.builtin.lineinfile:
@@ -16,7 +16,7 @@
     - network.evpn_gateway.evpn_onprem_appliance
 
 - name: Verify the teardown starting state
-  hosts: onprem_appliances:cloud_infra
+  hosts: onprem:cloud_infra
   gather_facts: false
   tasks:
     - name: Require deployed networking before teardown

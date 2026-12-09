@@ -36,7 +36,7 @@ def main():
               "failed=0", success=True)
         inventory = yaml.safe_load((root / "ansible/extensions/molecule/deploy/validation/inventory-ipsec.yml").read_text())
         inventory["all"]["vars"]["tunnel"]["network_cidr"] = "10.44.44.0/24"
-        appliances = inventory["all"]["children"]["onprem_appliances"]["hosts"]
+        appliances = inventory["all"]["children"]["onprem"]["hosts"]
         local = appliances["appliance-valid"]["tunnel"]
         peer = appliances["appliance-peer"]["tunnel"]
         inv = Path(tmp, "hosts.yml")
@@ -65,7 +65,7 @@ def main():
               "--limit", "relay-valid"], "must not be the default route")
         # Namespace ping remains a real, failing check, and runs on the edge when present.
         inv.write_text(yaml.safe_dump({"all": {"vars": {"ansible_connection": "local"}, "children": {
-            "onprem_appliances": {"hosts": {"appliance-a": {}, "appliance-b": {}}},
+            "onprem": {"hosts": {"appliance-a": {}, "appliance-b": {}}},
             "edge_hosts": {"hosts": {"edge": {}}}}}}))
         Path(tmp, "ping").symlink_to(Path(__file__).resolve())
         # A separate stub rejects appliance-originated ping and checks the exact namespace command.

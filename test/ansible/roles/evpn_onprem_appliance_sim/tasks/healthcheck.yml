@@ -10,7 +10,7 @@
   ansible.builtin.command: >
     ip netns exec vm-{{ item.name }} ping -c 2 -W 3 {{ item.cloud_gateway }}
   changed_when: false
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "vm-{{ item.name }} → {{ item.cloud_gateway }}"
 
@@ -35,7 +35,7 @@
     ! printf '%s\n' "$bgp" | grep -q '"paths"' || { echo "test prefix accepted into BGP"; exit 1; }
     [ -z "$kernel" ] || { echo "test prefix in the kernel"; exit 1; }
   changed_when: false
-  when: tunnel.type | default('wireguard') == 'ipsec'
+  when: tunnel.type | default('wireguard') == 'aws_vpn'
 
 # With both tunnels down, the policy rules must drop VPC-bound traffic instead of letting the default route send it
 # unencrypted. Block both AWS endpoints in both directions until BGP withdraws both VPC routes (hold time 30 s), ping
@@ -47,8 +47,8 @@
 - name: "HEALTH [onprem-sim]: both tunnels down sends no VPC traffic in the clear"
   ansible.builtin.shell: |
     set -eu
-    relay={{ hostvars[groups['cloud_infra'][0]].private_ip }}
-    targets="$relay {{ groups['cloud_workload'] | map('extract', hostvars, 'private_ip') | join(' ') }}"
+    relay={{ hostvars[groups['cloud_infra'][0]].evpn_bgp_ip }}
+    targets="$relay {{ groups['cloud_workload'] | map('extract', hostvars, 'evpn_bgp_ip') | join(' ') }}"
     {% set vpc_cidrs = [infra_vpc_cidr | default('10.100.0.0/16'), workload_vpc_cidr | default('10.200.0.0/16')] %}
     routes="{{ vpc_cidrs | join(' ') }}"
     vpcs="{{ vpc_cidrs | join(', ') }}"
@@ -83,7 +83,7 @@
     done
     echo "the relay or a tunnel did not recover within 120 s of restoring the tunnels"; exit 1
   changed_when: false
-  when: tunnel.type | default('wireguard') == 'ipsec'
+  when: tunnel.type | default('wireguard') == 'aws_vpn'
 
 # DISABLED pending the isolation-model decision — destined for the pytest/testinfra
 # layer as an xfail (see test/e2e/README.md). Carried over from evpn_health_check:
@@ -92,8 +92,8 @@
 # appliance routes between them and nothing isolates the tenants at L3.
 # - name: "HEALTH [onprem-sim]: VLAN isolation — prod cannot reach staging VM"
 #   ansible.builtin.command: >
-#     ip netns exec vm-{{ stretches[0].name }} ping -c 1 -W 1 {{ stretches[1].subnet | ansible.utils.ipaddr('network') | ansible.utils.ipmath(10) }}
+#     ip netns exec vm-{{ evpn_stretches[0].name }} ping -c 1 -W 1 {{ evpn_stretches[1].subnet | ansible.utils.ipaddr('network') | ansible.utils.ipmath(10) }}
 #   register: _isolation
 #   changed_when: false
 #   failed_when: _isolation.rc == 0
-#   when: stretches | length >= 2
+#   when: evpn_stretches | length >= 2

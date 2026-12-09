@@ -26,26 +26,26 @@
 - name: Seed the desired profile names with the trunk and bridge profiles
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: >-
-      {{ ['ega-bridge-trunk', _evpn_onprem_appliance_trunk_profile] if stretches else [] }}
+      {{ ['ega-bridge-trunk', _evpn_onprem_appliance_trunk_profile] if evpn_stretches else [] }}
 
 - name: Add the multihoming bond profile name
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: >-
       {{ _evpn_onprem_appliance_desired_conns + [_evpn_onprem_appliance_bond_profile] }}
-  when: stretches | length > 0 and _evpn_onprem_appliance_multihoming
+  when: evpn_stretches | length > 0 and _evpn_onprem_appliance_multihoming
 
 - name: Add the IPsec VTEP profile name
   # Keep the profile name different from the interface name: nmstate omits profile-name when they match.
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: "{{ _evpn_onprem_appliance_desired_conns + ['ega-dummy-vtep'] }}"
-  when: tunnel.type | default('wireguard') == 'ipsec'
+  when: tunnel.type | default('wireguard') == 'aws_vpn'
 
 - name: Add the per-stretch profile names
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: >-
       {{ _evpn_onprem_appliance_desired_conns +
          ['ega-vxlan-' ~ (10000 + item.vlan), 'ega-vlan-' ~ item.vlan] }}
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -61,7 +61,7 @@
       {{ (_evpn_onprem_appliance_state.stdout | from_yaml).interfaces
          | selectattr('profile-name', 'defined')
          | selectattr('profile-name', 'match', _evpn_onprem_appliance_trunk_profile_pattern)
-         | rejectattr('name', 'in', [trunk_interface] if stretches else [])
+         | rejectattr('name', 'in', [evpn_trunk_interface] if evpn_stretches else [])
          | map(attribute='name') | list }}
 
 - name: Build the absent interface list (our profiles no longer desired)
@@ -87,7 +87,7 @@
          | reject('in', _evpn_onprem_appliance_absent)
          | reject('in', _evpn_onprem_appliance_release_trunks)
          | reject('equalto', _evpn_onprem_appliance_trunk_port)
-         | reject('equalto', trunk_interface if stretches else '') | list }}
+         | reject('equalto', evpn_trunk_interface if evpn_stretches else '') | list }}
 
 # ── Render + apply ──────────────────────────────────────────────
 - name: Ensure the state directory exists
@@ -137,4 +137,4 @@
 - name: Reconcile trunk-br self VLAN membership
   ansible.builtin.command: /etc/NetworkManager/dispatcher.d/90-ega-trunk-vlans trunk-br up
   changed_when: true
-  when: stretches | length > 0
+  when: evpn_stretches | length > 0

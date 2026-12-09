@@ -1,7 +1,7 @@
 ---
 # After network.evpn_gateway.teardown; the checks are evpn_onprem_appliance_sim's tasks/teardown_check.yml.
 - name: Check the appliance teardown
-  hosts: onprem_appliances
+  hosts: onprem
   become: true
   gather_facts: false
   tasks:

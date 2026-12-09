@@ -3,10 +3,10 @@
 - name: Select both IPsec tunnel interfaces for multihoming uplink tracking
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_uplinks: [ipsec1, ipsec2]
-  when: tunnel.type == 'ipsec'
+  when: tunnel.type == 'aws_vpn'
 
 - name: Discover the routed uplink for other transports
-  when: tunnel.type != 'ipsec'
+  when: tunnel.type != 'aws_vpn'
   block:
     - name: Discover the EVPN underlay route before applying network changes
       ansible.builtin.command:
@@ -25,7 +25,7 @@
       ansible.builtin.assert:
         that:
           - _evpn_onprem_appliance_route.dev | default('') | length > 0
-          - _evpn_onprem_appliance_route.dev not in ['lo', trunk_interface, _evpn_onprem_appliance_trunk_port]
+          - _evpn_onprem_appliance_route.dev not in ['lo', evpn_trunk_interface, _evpn_onprem_appliance_trunk_port]
         fail_msg: "Cannot identify a distinct uplink to {{ _evpn_onprem_appliance_evpn_peer }}."
 
     - name: Remember the discovered EVPN uplink

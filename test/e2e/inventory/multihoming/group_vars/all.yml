@@ -10,7 +10,7 @@ bgp:
 monitoring:
   frr_exporter: false
   node_exporter: false
-stretches:
+evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24

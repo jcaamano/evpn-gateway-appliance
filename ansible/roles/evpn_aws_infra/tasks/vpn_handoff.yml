@@ -10,10 +10,10 @@
   block:
     - name: Read available project VPN connections
       amazon.aws.ec2_vpc_vpn_info:
-        region: "{{ evpn_aws_infra_aws_region }}"
+        region: "{{ evpn_aws_region }}"
         filters:
-          "tag:Project": "{{ evpn_aws_infra_project_name }}"
-          "tag:Name": "{{ evpn_aws_infra_project_name }}-vpn-*"
+          "tag:Project": "{{ evpn_aws_project_name }}"
+          "tag:Name": "{{ evpn_aws_project_name }}-vpn-*"
           state: available
       register: _evpn_aws_infra_vpn_handoff_lookup
       # The module returns PSKs in tunnel options and customer_gateway_configuration.
@@ -22,7 +22,7 @@
     - name: Report the hidden VPN lookup failure
       ansible.builtin.fail:
         msg: >-
-          {{ ansible_failed_task.name }} failed in {{ evpn_aws_infra_aws_region }} ({{ ansible_failed_result.msg | default('') }});
+          {{ ansible_failed_task.name }} failed in {{ evpn_aws_region }} ({{ ansible_failed_result.msg | default('') }});
           the rest of its output is hidden because it carries keys. Check the controller credentials, the region and
           ec2:DescribeVpnConnections.
 
@@ -31,7 +31,7 @@
     that:
       - _names | sort == _expected | sort
     fail_msg: >-
-      Expected one available VPN with Project={{ evpn_aws_infra_project_name }} per appliance
+      Expected one available VPN with Project={{ evpn_aws_project_name }} per appliance
       ({{ _expected | join(', ') }}); found {{ _names | join(', ') or 'none' }}.
       Check the region, project name and customer gateway IPs; if the appliances changed, run teardown.yml, then
       teardown-aws.yml, then provision again with the complete inventory.
@@ -39,11 +39,11 @@
     _names: "{{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections | map(attribute='tags') | map(attribute='Name') | list }}"
     _expected: >-
       {{ _evpn_aws_infra_vpn_appliances | map(attribute='customer_gateway_ip')
-         | map('regex_replace', '^', evpn_aws_infra_project_name ~ '-vpn-') | list }}
+         | map('regex_replace', '^', evpn_aws_project_name ~ '-vpn-') | list }}
 
 - name: Read the VPN customer gateways
   ansible.builtin.command: >
-    aws ec2 describe-customer-gateways --region {{ evpn_aws_infra_aws_region }}
+    aws ec2 describe-customer-gateways --region {{ evpn_aws_region }}
     --customer-gateway-ids {{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections | map(attribute='customer_gateway_id') | join(' ') }}
     --query "CustomerGateways" --output json
   register: _evpn_aws_infra_vpn_handoff_cgw
@@ -68,14 +68,14 @@
   vars:
     _vpn: >-
       {{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections
-         | selectattr('tags.Name', 'equalto', evpn_aws_infra_project_name ~ '-vpn-' ~ item.customer_gateway_ip) | first }}
+         | selectattr('tags.Name', 'equalto', evpn_aws_project_name ~ '-vpn-' ~ item.customer_gateway_ip) | first }}
     _cgw: >-
       {{ _evpn_aws_infra_vpn_handoff_cgw.stdout | from_json
          | selectattr('CustomerGatewayId', 'equalto', _vpn.customer_gateway_id) | first }}
 
 - name: Read VPN handoff Amazon BGP ASN
   amazon.aws.ec2_transit_gateway_info:
-    region: "{{ evpn_aws_infra_aws_region }}"
+    region: "{{ evpn_aws_region }}"
     transit_gateway_ids: "{{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections | map(attribute='transit_gateway_id') | unique | list }}"
   register: _evpn_aws_infra_vpn_handoff_tgw
 
@@ -85,7 +85,7 @@
       {%- set handoff = {} -%}
       {%- for a in _evpn_aws_infra_vpn_appliances -%}
       {%- set vpn = _evpn_aws_infra_vpn_handoff_lookup.vpn_connections
-            | selectattr('tags.Name', 'equalto', evpn_aws_infra_project_name ~ '-vpn-' ~ a.customer_gateway_ip) | first -%}
+            | selectattr('tags.Name', 'equalto', evpn_aws_project_name ~ '-vpn-' ~ a.customer_gateway_ip) | first -%}
       {%- set tgw = _evpn_aws_infra_vpn_handoff_tgw.transit_gateways
             | selectattr('transit_gateway_id', 'equalto', vpn.transit_gateway_id) | first -%}
       {%- set tunnels = [] -%}

@@ -26,8 +26,8 @@
       [Service]
       Type=oneshot
       RemainAfterExit=yes
-      ExecStart=/bin/sh -c 'ip link show {{ trunk_interface }} >/dev/null 2>&1 || ip link add {{ trunk_interface }} type veth peer name cpe'
-      ExecStart=/bin/sh -c 'ip link set {{ trunk_interface }} up && ip link set cpe up'
+      ExecStart=/bin/sh -c 'ip link show {{ evpn_trunk_interface }} >/dev/null 2>&1 || ip link add {{ evpn_trunk_interface }} type veth peer name cpe'
+      ExecStart=/bin/sh -c 'ip link set {{ evpn_trunk_interface }} up && ip link set cpe up'
       ExecStart=/bin/sh -c 'ip address add {{ tunnel.onprem_ip }}/32 dev lo 2>/dev/null || true'
       [Install]
       WantedBy=multi-user.target
@@ -38,7 +38,7 @@
     mode: "0644"
     content: |
       [device-ega-molecule-trunk]
-      match-device=interface-name:{{ trunk_interface }}
+      match-device=interface-name:{{ evpn_trunk_interface }}
       managed=1
 
 - name: Enable the boot unit and apply it to the current boot (creates the veth + tunnel address now)

@@ -1,6 +1,6 @@
 ---
 tunnel:
-  type: ipsec
+  type: aws_vpn
   mtu_mode: unsafe
   onprem_ip: 10.44.44.1
   network_cidr: 10.44.44.0/24
@@ -10,7 +10,7 @@ workload_vpc_cidr: 10.200.0.0/16
 ocp_pod_network_cidr: 10.128.0.0/16
 # simulate.yml adds this host in memory only. No AWS in emulation.
 evpn_aws_vpn_sim_management_ip: 172.20.20.26
-evpn_health_check_vpn_telemetry: false
+evpn_aws_vpn_health_check: false
 evpn_health_check_accept_internet_mode_limits: true
 evpn_health_check_workload_mtu: 1300
 monitoring:

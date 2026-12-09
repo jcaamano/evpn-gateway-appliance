@@ -15,7 +15,7 @@
       ansible.builtin.shell: |
         set -e
         nmcli connection show squatter >/dev/null 2>&1 || \
-          nmcli connection add type ethernet ifname {{ trunk_interface }} con-name squatter \
+          nmcli connection add type ethernet ifname {{ evpn_trunk_interface }} con-name squatter \
             autoconnect yes ethernet.mtu 1450 ipv4.method disabled ipv6.method disabled
         nmcli connection up squatter
       changed_when: true

@@ -8,9 +8,9 @@
     {{ '--bgp-asn-extended' if _evpn_aws_infra_vpn_appliance.customer_gateway_asn > 2147483647 else '--bgp-asn' }}
     {{ _evpn_aws_infra_vpn_appliance.customer_gateway_asn }}
     --ip-address {{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}
-    --device-name {{ evpn_aws_infra_project_name }}-cgw-{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}
+    --device-name {{ evpn_aws_project_name }}-cgw-{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}
     --tag-specifications 'ResourceType=customer-gateway,Tags=[{Key=Name,Value={{
-      evpn_aws_infra_project_name }}-cgw-{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}},{Key=Project,Value={{ evpn_aws_infra_project_name }}}]'
+      evpn_aws_project_name }}-cgw-{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}},{Key=Project,Value={{ evpn_aws_project_name }}}]'
     --query CustomerGateway.CustomerGatewayId --output text
   register: _evpn_aws_infra_vpn_cgw_create
   changed_when: true
@@ -53,8 +53,8 @@
       - "{{ _evpn_aws_infra_vpn_options_json }}"
       - --tag-specifications
       - >-
-        ResourceType=vpn-connection,Tags=[{Key=Name,Value={{ evpn_aws_infra_project_name }}-vpn-{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}},
-        {Key=Project,Value={{ evpn_aws_infra_project_name }}}]
+        ResourceType=vpn-connection,Tags=[{Key=Name,Value={{ evpn_aws_project_name }}-vpn-{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}},
+        {Key=Project,Value={{ evpn_aws_project_name }}}]
       - --query
       - VpnConnection.VpnConnectionId
       - --output

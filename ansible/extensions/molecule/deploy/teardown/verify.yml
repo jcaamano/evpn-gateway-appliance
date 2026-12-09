@@ -1,6 +1,6 @@
 ---
 - name: Verify the unconfigured appliance baseline and unrelated resources
-  hosts: onprem_appliances:cloud_infra
+  hosts: onprem:cloud_infra
   gather_facts: false
   tasks:
     - name: Read FRR state
@@ -105,7 +105,7 @@
         that:
           - "['wg0', 'trunk-br', 'br-vni10100', 'vxlan10100', 'trunk.100'] | intersect(_names) | length == 0"
           - "'keep0' in _names"
-          - "'onprem_appliances' not in group_names or 'trunk0' in _names"
+          - "'onprem' not in group_names or 'trunk0' in _names"
 
     - name: Read the unrelated tunnel configuration
       ansible.builtin.slurp:
@@ -120,36 +120,36 @@
       ansible.builtin.command: nmcli -t -f NAME connection show
       register: _profiles
       changed_when: false
-      when: "'onprem_appliances' in group_names"
+      when: "'onprem' in group_names"
 
     - name: No appliance-owned profiles remain
       ansible.builtin.assert:
         that: _profiles.stdout_lines | select('match', '^ega-') | length == 0
-      when: "'onprem_appliances' in group_names"
+      when: "'onprem' in group_names"
 
     - name: Read the MTU from the released trunk profile
       ansible.builtin.command: nmcli --get-values 802-3-ethernet.mtu connection show id trunk0
       register: _trunk_mtu
       changed_when: false
-      when: "'onprem_appliances' in group_names"
+      when: "'onprem' in group_names"
 
     - name: The released profile retains its original MTU
       ansible.builtin.assert:
         that: _trunk_mtu.stdout == '1450'
-      when: "'onprem_appliances' in group_names"
+      when: "'onprem' in group_names"
 
     - name: Read the released trunk
       ansible.builtin.command: ip -details -json link show dev trunk0
       register: _trunk
       changed_when: false
-      when: "'onprem_appliances' in group_names"
+      when: "'onprem' in group_names"
 
     - name: The foreign trunk survives as a detached bond
       ansible.builtin.assert:
         that:
           - (_trunk.stdout | from_json | first).master is not defined
           - (_trunk.stdout | from_json | first).linkinfo.info_kind == 'bond'
-      when: "'onprem_appliances' in group_names"
+      when: "'onprem' in group_names"
 
 - name: Verify the controller key cache is retained
   hosts: localhost

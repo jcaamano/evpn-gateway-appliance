@@ -2,13 +2,13 @@
 # Simulate the on-prem customer side the appliance attaches to, as a real CPE
 # switch: a VLAN-aware bridge (cpe-br) with one untagged access port per stretch
 # (a network namespace standing in for an on-prem host), and an 802.1Q-tagged
-# uplink whose far end is the appliance's trunk_interface. The appliance role then
-# enslaves that trunk_interface and builds its per-stretch VTEP on top — exactly as
+# uplink whose far end is the appliance's evpn_trunk_interface. The appliance role then
+# enslaves that evpn_trunk_interface and builds its per-stretch VTEP on top — exactly as
 # with a real tagged trunk from a customer switch. This replaces the old in-role
 # "simulate" mode, and unlike it does NOT touch anything the appliance owns
-# (trunk-br, trunk.<vlan>); it only provides trunk_interface + the hosts behind it.
+# (trunk-br, trunk.<vlan>); it only provides evpn_trunk_interface + the hosts behind it.
 #
-# trunk_interface must match the value the appliance uses (inventory default: trunk0).
+# evpn_trunk_interface must match the value the appliance uses (inventory default: trunk0).
 
 - name: Create CPE bridge (VLAN-aware)
   ansible.builtin.command: ip link add cpe-br type bridge vlan_filtering 1
@@ -20,10 +20,10 @@
   ansible.builtin.command: ip link set cpe-br up
   changed_when: false
 
-# Tagged uplink: trunk_interface is handed to the appliance; cpe-uplink is the CPE
+# Tagged uplink: evpn_trunk_interface is handed to the appliance; cpe-uplink is the CPE
 # switch's trunk port, carrying every stretch VLAN tagged.
-- name: Create uplink veth (appliance trunk_interface <-> CPE trunk port)
-  ansible.builtin.command: ip link add {{ trunk_interface }} type veth peer name cpe-uplink
+- name: Create uplink veth (appliance evpn_trunk_interface <-> CPE trunk port)
+  ansible.builtin.command: ip link add {{ evpn_trunk_interface }} type veth peer name cpe-uplink
   register: _uplink
   failed_when: _uplink.rc != 0 and 'File exists' not in _uplink.stderr
   changed_when: _uplink.rc == 0
@@ -44,16 +44,16 @@
 # physical NICs by default but leaves veths unmanaged, which is the only reason this is
 # needed here.
 - name: Bring up the appliance trunk interface
-  ansible.builtin.command: ip link set {{ trunk_interface }} up
+  ansible.builtin.command: ip link set {{ evpn_trunk_interface }} up
   changed_when: false
 
 - name: Let NetworkManager manage the appliance trunk interface
-  ansible.builtin.command: nmcli device set {{ trunk_interface }} managed yes
+  ansible.builtin.command: nmcli device set {{ evpn_trunk_interface }} managed yes
   changed_when: false
 
 - name: Allow each stretch VLAN tagged on the CPE uplink (trunk port)
   ansible.builtin.command: bridge vlan add vid {{ item.vlan }} dev cpe-uplink
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "cpe-uplink tagged VLAN {{ item.vlan }}"
   changed_when: false

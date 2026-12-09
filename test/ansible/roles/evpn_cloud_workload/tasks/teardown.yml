@@ -14,7 +14,7 @@
   when: >-
     (item.0 ~ (10000 + item.1) | string)
     in (_evpn_cloud_workload_teardown_links.stdout | from_json | map(attribute='ifname') | list)
-  loop: "{{ ['br-vni', 'vxlan'] | product(stretches | map(attribute='vlan') | map('int') | list) | list }}"
+  loop: "{{ ['br-vni', 'vxlan'] | product(evpn_stretches | map(attribute='vlan') | map('int') | list) | list }}"
   loop_control:
     label: "{{ item.0 }}{{ 10000 + item.1 }}"
   changed_when: true

@@ -1,12 +1,12 @@
 ---
 # Exercise the real simulated-host probe, including its delegation and failure behavior.
 - name: Check simulated hosts through the shared edge
-  hosts: onprem_appliances
+  hosts: onprem
   connection: local
   gather_facts: false
   vars:
     tunnel: {type: wireguard}
-    stretches: [{name: production, cloud_gateway: 10.42.1.2}]
+    evpn_stretches: [{name: production, cloud_gateway: 10.42.1.2}]
   tasks:
     - name: Run simulated-host health checks
       ansible.builtin.include_role:

@@ -11,7 +11,7 @@
   vars:
     # A baseline the relay role's argument specs accept; invalid cases override one part of it.
     _valid:
-      private_ip: 10.100.0.1
+      evpn_bgp_ip: 10.100.0.1
       tunnel:
         type: wireguard
         onprem_ip: 10.44.44.1
@@ -21,35 +21,35 @@
         onprem_asn: 65044
         infra_asn: 65100
         workload_asn: 65200
-      stretches:
+      evpn_stretches:
         - subnet: 10.42.1.0/24
     _invalid_cases:
       - description: a malformed relay router ID
-        expect: private_ip must be a plain IPv4 address without a prefix
+        expect: evpn_bgp_ip must be a plain IPv4 address without a prefix
         vars:
-          private_ip: not-an-address
+          evpn_bgp_ip: not-an-address
       - description: an IPv6 relay router ID
-        expect: private_ip must be a plain IPv4 address without a prefix
+        expect: evpn_bgp_ip must be a plain IPv4 address without a prefix
         vars:
-          private_ip: "fd00:100::1"
+          evpn_bgp_ip: "fd00:100::1"
       - description: a relay router ID carrying a prefix
-        expect: private_ip must be a plain IPv4 address without a prefix
+        expect: evpn_bgp_ip must be a plain IPv4 address without a prefix
         vars:
-          private_ip: 10.100.0.1/24
+          evpn_bgp_ip: 10.100.0.1/24
       - description: a stretch subnet with host bits set
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {subnet: 10.42.1.5/24}
       - description: an IPv6 stretch subnet
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {subnet: "fd00:42:1::/64"}
       - description: a malformed stretch subnet
         expect: canonical IPv4 network
         vars:
-          stretches:
+          evpn_stretches:
             - {subnet: not-a-subnet}
       - description: an ASN below the valid range
         expect: integers between 1 and 4294967295
@@ -114,7 +114,7 @@
       - description: a WireGuard stretch without a subnet
         expect: canonical IPv4 network
         vars:
-          stretches: [{}]
+          evpn_stretches: [{}]
       - description: WireGuard port zero
         expect: UDP port between 1 and 65535
         vars:
@@ -130,8 +130,8 @@
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: validate
       vars:
-        private_ip: "{{ _valid.private_ip }}"
-        stretches:
+        evpn_bgp_ip: "{{ _valid.evpn_bgp_ip }}"
+        evpn_stretches:
           - {subnet: 10.42.1.0/24}
           - {subnet: 10.42.2.0/24}
         bgp: {onprem_asn: 65044, infra_asn: 65100, workload_asn: 65200}
@@ -142,8 +142,8 @@
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: validate
       vars:
-        private_ip: "{{ _valid.private_ip }}"
-        stretches: "{{ _valid.stretches }}"
+        evpn_bgp_ip: "{{ _valid.evpn_bgp_ip }}"
+        evpn_stretches: "{{ _valid.evpn_stretches }}"
         bgp: {onprem_asn: "65044", infra_asn: 65100, workload_asn: 65200}
         tunnel: "{{ _valid.tunnel }}"
 
@@ -152,18 +152,18 @@
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: validate
       vars:
-        private_ip: "{{ _valid.private_ip }}"
-        stretches: [{}]
+        evpn_bgp_ip: "{{ _valid.evpn_bgp_ip }}"
+        evpn_stretches: [{}]
         bgp: "{{ _valid.bgp }}"
-        tunnel: {type: ipsec, onprem_ip: 10.44.44.1}
+        tunnel: {type: aws_vpn, onprem_ip: 10.44.44.1}
 
     - name: Accept ASN and WireGuard port boundaries
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: validate
       vars:
-        private_ip: "{{ _valid.private_ip }}"
-        stretches: "{{ _valid.stretches }}"
+        evpn_bgp_ip: "{{ _valid.evpn_bgp_ip }}"
+        evpn_stretches: "{{ _valid.evpn_stretches }}"
         bgp: {onprem_asn: 1, infra_asn: 65100, workload_asn: 4294967295}
         tunnel: "{{ _valid.tunnel | combine({'port': _listen_port}) }}"
       loop: [1, 65535]
@@ -175,8 +175,8 @@
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: validate
       vars:
-        private_ip: "{{ _valid.private_ip }}"
-        stretches: "{{ _valid.stretches }}"
+        evpn_bgp_ip: "{{ _valid.evpn_bgp_ip }}"
+        evpn_stretches: "{{ _valid.evpn_stretches }}"
         bgp: "{{ _valid.bgp | combine({'max_prefix': _max_prefix}) }}"
         tunnel: "{{ _valid.tunnel }}"
       loop: [1, 4294967295, "1", "4294967295"]

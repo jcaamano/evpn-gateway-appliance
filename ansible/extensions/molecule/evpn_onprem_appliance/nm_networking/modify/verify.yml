@@ -15,7 +15,7 @@
   tasks:
     - name: Query each config-B VLAN SVI
       ansible.builtin.command: ip -4 -o addr show trunk.{{ item.vlan }}
-      loop: "{{ stretches }}"
+      loop: "{{ evpn_stretches }}"
       loop_control:
         label: "trunk.{{ item.vlan }}"
       register: _svi
@@ -64,7 +64,7 @@
       ansible.builtin.assert:
         that: "item.vlan | string in _selfvlan.stdout.split()"
         fail_msg: "trunk-br self-VLAN {{ item.vlan }} missing after modify: {{ _selfvlan.stdout }}"
-      loop: "{{ stretches }}"
+      loop: "{{ evpn_stretches }}"
       loop_control:
         label: "vlan {{ item.vlan }}"
 

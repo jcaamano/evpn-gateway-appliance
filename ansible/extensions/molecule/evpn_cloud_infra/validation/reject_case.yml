@@ -7,10 +7,10 @@
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: "{{ _entry_point }}"
       vars:
-        private_ip: "{{ _case.vars.private_ip | default(_valid.private_ip) }}"
+        evpn_bgp_ip: "{{ _case.vars.evpn_bgp_ip | default(_valid.evpn_bgp_ip) }}"
         tunnel: "{{ _case.vars.tunnel | default(_valid.tunnel) }}"
         bgp: "{{ _case.vars.bgp | default(_valid.bgp) }}"
-        stretches: "{{ _case.vars.stretches | default(_valid.stretches) }}"
+        evpn_stretches: "{{ _case.vars.evpn_stretches | default(_valid.evpn_stretches) }}"
 
     - name: "Fail when the role accepted {{ _case.description }}"
       ansible.builtin.fail:

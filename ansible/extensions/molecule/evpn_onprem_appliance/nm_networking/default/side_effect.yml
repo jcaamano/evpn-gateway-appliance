@@ -30,7 +30,7 @@
       changed_when: false
 
     - name: Wait for NetworkManager to autoconnect and enslave the trunk port (boot, no force)
-      ansible.builtin.command: ip -o link show {{ trunk_interface }}
+      ansible.builtin.command: ip -o link show {{ evpn_trunk_interface }}
       register: _trunk
       until: "'master trunk-br' in _trunk.stdout"
       retries: 30

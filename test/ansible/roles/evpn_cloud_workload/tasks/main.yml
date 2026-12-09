@@ -24,10 +24,10 @@
   ansible.builtin.command: >
     ip link add vxlan{{ 10000 + item.vlan }} type vxlan
     id {{ 10000 + item.vlan }}
-    local {{ private_ip }}
+    local {{ evpn_bgp_ip }}
     dstport 4789
     nolearning
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "VNI {{ 10000 + item.vlan }} ({{ item.name }})"
   register: _evpn_cloud_workload_vxlan_create
@@ -36,14 +36,14 @@
 
 - name: Bring up VXLAN interfaces
   ansible.builtin.command: ip link set vxlan{{ 10000 + item.vlan }} up
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "vxlan{{ 10000 + item.vlan }}"
   changed_when: false
 
 - name: Create per-VNI bridges
   ansible.builtin.command: ip link add br-vni{{ 10000 + item.vlan }} type bridge
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "br-vni{{ 10000 + item.vlan }}"
   register: _evpn_cloud_workload_br_create
@@ -52,14 +52,14 @@
 
 - name: Bring up bridges
   ansible.builtin.command: ip link set br-vni{{ 10000 + item.vlan }} up
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "br-vni{{ 10000 + item.vlan }}"
   changed_when: false
 
 - name: Add VXLAN to bridge
   ansible.builtin.command: ip link set vxlan{{ 10000 + item.vlan }} master br-vni{{ 10000 + item.vlan }}
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "vxlan{{ 10000 + item.vlan }} → br-vni{{ 10000 + item.vlan }}"
   register: _evpn_cloud_workload_br_add
@@ -70,7 +70,7 @@
   ansible.builtin.command: >-
     ip addr add {{ item.cloud_gateway }}/{{ item.subnet | ansible.utils.ipaddr('prefix') }}
     dev br-vni{{ 10000 + item.vlan }}
-  loop: "{{ stretches }}"
+  loop: "{{ evpn_stretches }}"
   loop_control:
     label: "{{ item.cloud_gateway }} on br-vni{{ 10000 + item.vlan }}"
   register: _evpn_cloud_workload_ip_add

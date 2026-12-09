@@ -48,7 +48,7 @@
       - ip
       - netns
       - exec
-      - "vm-{{ stretches[0].name }}"
+      - "vm-{{ evpn_stretches[0].name }}"
       - ping
       - -c
       - "3"
@@ -68,7 +68,7 @@
       - ip
       - netns
       - exec
-      - "vm-{{ stretches[0].name }}"
+      - "vm-{{ evpn_stretches[0].name }}"
       - curl
       - -sf
       - --max-time
@@ -91,6 +91,6 @@
 - name: "L2POD: report"
   ansible.builtin.debug:
     msg: >-
-      l2-pod ok: the simulated VM (vm-{{ stretches[0].name }}) reached the
+      l2-pod ok: the simulated VM (vm-{{ evpn_stretches[0].name }}) reached the
       workload pod {{ evpn_kind_workload_pod_ip }} through the appliance
-      ({{ stretches[0].onprem_gateway }}) via EVPN ({{ _l2_pod_vm_http.stdout }})
+      ({{ evpn_stretches[0].onprem_gateway }}) via EVPN ({{ _l2_pod_vm_http.stdout }})

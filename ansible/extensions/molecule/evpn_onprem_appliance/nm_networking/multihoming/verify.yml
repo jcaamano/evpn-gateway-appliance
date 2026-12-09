@@ -20,15 +20,15 @@
     - name: Assert the product-owned LACP bond and anycast SVI
       vars:
         _interfaces: "{{ (_network.stdout | from_json).interfaces }}"
-        _trunk: "{{ _interfaces | selectattr('name', 'equalto', trunk_interface) | first }}"
+        _trunk: "{{ _interfaces | selectattr('name', 'equalto', evpn_trunk_interface) | first }}"
         _bond: "{{ _interfaces | selectattr('name', 'equalto', 'trunk-bond1') | first }}"
         _svi: "{{ _interfaces | selectattr('name', 'equalto', 'trunk.100') | first }}"
       ansible.builtin.assert:
         that:
           - _bond['profile-name'] == 'ega-bond-trunk1'
-          - _trunk['profile-name'] == 'ega-trunk-' ~ trunk_interface
+          - _trunk['profile-name'] == 'ega-trunk-' ~ evpn_trunk_interface
           - _bond.controller == 'trunk-br'
           - _bond['link-aggregation'].mode == '802.3ad'
-          - _bond['link-aggregation'].port == [trunk_interface]
+          - _bond['link-aggregation'].port == [evpn_trunk_interface]
           - "'ad_actor_system=02:65:67:61:00:01' in (_bond_options.stdout | lower).split(',')"
           - _svi['mac-address'] | lower == '02:00:5e:00:00:01'
