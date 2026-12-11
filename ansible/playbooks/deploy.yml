@@ -55,6 +55,12 @@
           (evpn_aws_vpn_tunnels | selectattr('secret_preshared_key', 'undefined') | list | length > 0)
       no_log: true
 
+    - name: Validate the complete IPsec handoff before changing any host
+      ansible.builtin.include_role:
+        name: evpn_onprem_appliance
+        tasks_from: validate_ipsec_handoff
+      when: evpn_transport_type == 'aws_vpn'
+
 - name: Deploy cloud infra (EVPN relay + WireGuard)
   hosts: cloud_infra
   become: true

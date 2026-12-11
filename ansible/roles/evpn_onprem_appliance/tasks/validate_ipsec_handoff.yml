@@ -1,0 +1,25 @@
+---
+# deploy.yml calls this after read-only AWS lookup and before changing any host.
+# Normal role execution calls it after inventory validation, before its first mutation.
+- name: Validate IPsec outside addresses
+  ansible.builtin.assert:
+    that:
+      - evpn_aws_vpn_tunnels | reject('mapping') | list | length == 0
+      - _outside_ips | reject('string') | list | length == 0
+      - _outside_ips | map('ansible.utils.ipv4', 'address') | list == _outside_ips
+      - _outside_ips | unique | length == 2
+    fail_msg: The VPN handoff must contain valid, distinct tunnel IPv4 outside addresses.
+  vars:
+    _outside_ips: "{{ evpn_aws_vpn_tunnels | map(attribute='outside_ip', default=none) | list }}"
+
+- name: Validate each IPsec tunnel's key
+  ansible.builtin.assert:
+    that:
+      # Check types before filters: enhanced error reporting can print raw type errors even with no_log.
+      - item.secret_preshared_key is defined and item.secret_preshared_key is string
+      - item.secret_preshared_key is match('^[A-Za-z1-9._][A-Za-z0-9._]{15,63}\Z')
+    fail_msg: >-
+      The VPN handoff must contain AWS-compatible
+      PSKs of at least 16 characters (Libreswan's FIPS minimum for the SHA2-256 PRF).
+  loop: "{{ evpn_aws_vpn_tunnels }}"
+  no_log: true

@@ -219,6 +219,7 @@
         evpn_bgp_ip: 10.44.44.1
         evpn_wireguard_tunnel_ip: 10.44.44.1/24
         evpn_bgp_asn: 65044
+        _evpn_onprem_appliance_relay: "{{ hostvars['relay-aws-vpn'] }}"
         evpn_bgp_workload_asn: 65200
 
     - name: Accept the smallest supported stretch and VLAN and port boundaries

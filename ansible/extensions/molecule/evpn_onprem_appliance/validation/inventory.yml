@@ -5,8 +5,14 @@ all:
     ansible_ssh_executable: /bin/false
   children:
     onprem:
+      vars:
+        evpn_aws_vpn_bgp_asn: 64512
       hosts:
-        onprem-inputs: {}
+        onprem-inputs:
+          evpn_aws_vpn_customer_gateway_ip: 192.0.2.1
+          evpn_aws_vpn_tunnels:
+            - inside_cidr: 169.254.10.0/30
+            - inside_cidr: 169.254.11.0/30
     cloud_infra:
       hosts:
         infra-router:
@@ -16,6 +22,9 @@ all:
           evpn_bgp_asn: 65100
     validation_peers:
       hosts:
+        relay-aws-vpn:
+          evpn_bgp_ip: 10.100.0.1
+          evpn_bgp_asn: 65100
         relay-asn-duplicate:
           evpn_bgp_ip: 10.44.44.2
           evpn_wireguard_tunnel_ip: 10.44.44.2/24

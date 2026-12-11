@@ -2,6 +2,10 @@
 - name: Validate the on-prem appliance inputs
   ansible.builtin.include_tasks: validate.yml
 
+- name: Validate the complete IPsec handoff before changing the appliance
+  ansible.builtin.include_tasks: validate_ipsec_handoff.yml
+  when: evpn_transport_type == 'aws_vpn'
+
 - name: Check the multihoming uplink before changing the appliance
   ansible.builtin.include_tasks: preflight.yml
   when: _evpn_onprem_appliance_multihoming

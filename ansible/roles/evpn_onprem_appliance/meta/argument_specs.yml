@@ -10,7 +10,7 @@ argument_specs:
     options: &role_options
       evpn_aws_vpn_tunnels:
         # The automatic role validation action prints type errors without censoring no_log values.
-        # Document the schema here, but check it with secret-safe assertions under no_log in tasks/ipsec.yml.
+        # Check the schema with secret-safe assertions in tasks/validate.yml and validate_ipsec_handoff.yml.
         type: raw
         no_log: true
         description: >-
