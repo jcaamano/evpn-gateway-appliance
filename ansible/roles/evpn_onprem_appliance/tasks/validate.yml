@@ -171,6 +171,11 @@
       {{ evpn_bgp_ip }} and {{ _evpn_onprem_appliance_relay.evpn_bgp_ip }}): they become the VTEP address and the BGP
       peer address at each end.
 
+- name: Require distinct appliance and relay BGP addresses
+  ansible.builtin.assert:
+    that: evpn_bgp_ip != _evpn_onprem_appliance_relay.evpn_bgp_ip
+    fail_msg: The appliance and relay evpn_bgp_ip values must be distinct.
+
 - name: Require the WireGuard port
   when: evpn_transport_type == 'wireguard'
   ansible.builtin.assert:

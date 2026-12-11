@@ -156,6 +156,10 @@
         vars:
           evpn_transport_type: wireguard
           evpn_wireguard_port: 51820
+      - description: equal appliance and relay BGP addresses on a routed transport
+        expect: evpn_bgp_ip values must be distinct
+        peer_host: relay-ip-equal
+        vars: {}
       - description: a WireGuard address without its interface prefix
         expect: WireGuard requires IPv4 interface addresses
         vars:
