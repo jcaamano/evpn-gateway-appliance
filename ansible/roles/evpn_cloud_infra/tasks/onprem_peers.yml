@@ -8,5 +8,5 @@
     _evpn_cloud_infra_onprem_peers: >-
       {{ _evpn_cloud_infra_onprem_peers +
          [{'name': item, 'ip': hostvars[item].evpn_bgp_ip,
-           'asn': hostvars[item].evpn_bgp_asn, 'bfd': groups['onprem'] | length == 2}] }}
-  loop: "{{ groups.get('onprem', []) }}"
+             'asn': hostvars[item].evpn_bgp_asn, 'bfd': _evpn_cloud_infra_onprem_hosts | length == 2}] }}
+  loop: "{{ _evpn_cloud_infra_onprem_hosts }}"

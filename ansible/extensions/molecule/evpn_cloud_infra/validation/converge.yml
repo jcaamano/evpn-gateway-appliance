@@ -114,6 +114,15 @@
         expect: UDP port between 1 and 65535
         vars:
           evpn_wireguard_port: 70000
+      - description: two WireGuard appliances
+        expect: WireGuard requires exactly one appliance
+        peer_hosts: [inventory-appliance, appliance-explicit-prefix]
+        vars: {}
+      - description: a malformed second appliance BGP address on a routed transport
+        expect: must be a plain IPv4 address
+        peer_hosts: [inventory-appliance, appliance-ip-hostname]
+        vars:
+          evpn_transport_type: direct-connect
   tasks:
   # The same entry point deploy.yml calls, including its argument spec.
     - name: Accept a relay configuration that carries only the values the relay uses
@@ -140,7 +149,7 @@
         evpn_wireguard_port: 51820
         evpn_wireguard_tunnel_ip: 10.99.99.2/30
         evpn_bgp_asn: 65100
-        _evpn_cloud_infra_onprem: "{{ hostvars['appliance-explicit-prefix'] }}"
+        _evpn_cloud_infra_onprem_hosts: [appliance-explicit-prefix]
         evpn_bgp_workload_asn: 65200
     - name: Accept externally provided IPsec transport without WireGuard-only inputs
       ansible.builtin.include_role:
@@ -164,7 +173,7 @@
         evpn_wireguard_port: '{{ _listen_port }}'
         evpn_wireguard_tunnel_ip: 10.44.44.2/24
         evpn_bgp_asn: 65100
-        _evpn_cloud_infra_onprem: "{{ hostvars['appliance-asn-min'] }}"
+        _evpn_cloud_infra_onprem_hosts: [appliance-asn-min]
         evpn_bgp_workload_asn: 4294967295
       loop: [1, 65535]
       loop_control:

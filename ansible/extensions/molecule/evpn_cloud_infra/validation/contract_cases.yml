@@ -14,8 +14,7 @@ _contract_cases:
   - description: missing appliance evpn_bgp_ip
     peer_host: appliance-missing-ip
     vars:
-      _evpn_cloud_infra_onprem: >-
-        {{ hostvars['appliance-missing-ip'] | dict2items | selectattr('key', 'in', ['evpn_bgp_ip', 'evpn_bgp_asn']) | items2dict }}
+      _evpn_cloud_infra_onprem_hosts: [appliance-missing-ip]
     expect: 'missing required arguments: evpn_bgp_ip'
     peer: true
   - description: missing WireGuard cloud address
@@ -29,8 +28,7 @@ _contract_cases:
   - description: missing appliance evpn_bgp_asn
     peer_host: appliance-missing-asn
     vars:
-      _evpn_cloud_infra_onprem: >-
-        {{ hostvars['appliance-missing-asn'] | dict2items | selectattr('key', 'in', ['evpn_bgp_ip', 'evpn_bgp_asn']) | items2dict }}
+      _evpn_cloud_infra_onprem_hosts: [appliance-missing-asn]
     expect: 'missing required arguments: evpn_bgp_asn'
     peer: true
   - description: missing relay evpn_bgp_asn
@@ -50,14 +48,19 @@ _contract_cases:
   - description: a non-convertible ASN
     peer_host: appliance-asn-invalid
     vars:
-      _evpn_cloud_infra_onprem: >-
-        {{ hostvars['appliance-asn-invalid'] | dict2items | selectattr('key', 'in', ['evpn_bgp_ip', 'evpn_bgp_asn']) | items2dict }}
+      _evpn_cloud_infra_onprem_hosts: [appliance-asn-invalid]
     expect: "'evpn_bgp_asn'.*cannot be converted to an int"
     peer: true
   - description: a non-convertible BGP maximum-prefix limit
     vars:
       evpn_bgp_max_prefix: not-a-limit
     expect: "'evpn_bgp_max_prefix'.*cannot be converted to an int"
+  - description: a non-convertible second appliance ASN on a routed transport
+    vars:
+      evpn_transport_type: direct-connect
+      _evpn_cloud_infra_onprem_hosts: [inventory-appliance, appliance-asn-invalid]
+    expect: "'evpn_bgp_asn'.*cannot be converted to an int"
+    peer: true
   - description: a non-convertible WireGuard port
     vars:
       evpn_wireguard_port: not-a-port

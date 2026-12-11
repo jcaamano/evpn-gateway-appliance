@@ -13,7 +13,7 @@
         evpn_wireguard_port: '{{ _case.vars.evpn_wireguard_port | default(51820) }}'
         evpn_bgp_asn: '{{ _case.vars.evpn_bgp_asn | default(_valid.evpn_bgp_asn) }}'
         evpn_wireguard_tunnel_ip: '{{ _case.vars.evpn_wireguard_tunnel_ip | default(_valid.evpn_wireguard_tunnel_ip) }}'
-        _evpn_cloud_infra_onprem: "{{ hostvars[_case.peer_host | default('inventory-appliance')] }}"
+        _evpn_cloud_infra_onprem_hosts: "{{ _case.peer_hosts | default([_case.peer_host | default('inventory-appliance')]) }}"
         evpn_bgp_workload_asn: '{{ _case.vars.evpn_bgp_workload_asn | default(_valid.evpn_bgp_workload_asn) }}'
         evpn_bgp_max_prefix: '{{ _case.vars.evpn_bgp_max_prefix | default(1000) }}'
     - name: "Fail when the role accepted {{ _case.description }}"

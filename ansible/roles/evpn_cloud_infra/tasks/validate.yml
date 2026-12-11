@@ -13,22 +13,29 @@
 
 - name: Require on-prem peer inventory
   ansible.builtin.assert:
-    that: groups.get('onprem', []) | length > 0
-    fail_msg: Define the on-prem peer addresses and ASNs in onprem.
+    that:
+      - _evpn_cloud_infra_onprem_hosts | length > 0
+      - evpn_transport_type != 'wireguard' or _evpn_cloud_infra_onprem_hosts | length == 1
+    fail_msg: Define on-prem peer addresses and ASNs in onprem; WireGuard requires exactly one appliance.
 
-- name: Validate the on-prem peer's transport IP and BGP ASN from inventory
+- name: Validate the on-prem peers' BGP addresses and ASNs from inventory
   ansible.builtin.validate_argument_spec:
     argument_spec:
-      peer:
-        type: dict
+      peers:
+        type: list
+        elements: dict
         required: true
         options:
           evpn_bgp_asn: {type: int, required: true}
           evpn_bgp_ip: {type: str, required: true}
     provided_arguments:
-      peer: >-
-        {{ _evpn_cloud_infra_onprem | dict2items
-           | selectattr('key', 'in', ['evpn_bgp_asn', 'evpn_bgp_ip']) | items2dict }}
+      peers: >-
+        {%- set peers = [] -%}
+        {%- for h in _evpn_cloud_infra_onprem_hosts -%}
+        {%- set _ = peers.append(hostvars[h] | dict2items
+              | selectattr('key', 'in', ['evpn_bgp_asn', 'evpn_bgp_ip']) | items2dict) -%}
+        {%- endfor -%}
+        {{ peers }}
 
 - name: Require canonical IPv4 stretch subnets for WireGuard
   when: evpn_transport_type == 'wireguard'
@@ -54,14 +61,15 @@
       evpn_bgp_ip must be a plain IPv4 address without a prefix
       (got {{ evpn_bgp_ip | to_json }}): it supplies the relay's BGP router ID.
 
-- name: Require a plain IPv4 address for the on-prem tunnel endpoint
+- name: Require a plain IPv4 BGP address for each appliance
   ansible.builtin.assert:
     that:
-      - _evpn_cloud_infra_onprem.evpn_bgp_ip | ansible.utils.ipv4('address') is truthy
-      - (_evpn_cloud_infra_onprem.evpn_bgp_ip | ansible.utils.ipv4('address')) == _evpn_cloud_infra_onprem.evpn_bgp_ip
+      - hostvars[item].evpn_bgp_ip | ansible.utils.ipv4('address') is truthy
+      - (hostvars[item].evpn_bgp_ip | ansible.utils.ipv4('address')) == hostvars[item].evpn_bgp_ip
     fail_msg: >-
-      The appliance evpn_bgp_ip must be a plain IPv4 address (got {{ _evpn_cloud_infra_onprem.evpn_bgp_ip }}): it is the on-prem
+      The appliance evpn_bgp_ip must be a plain IPv4 address (got {{ hostvars[item].evpn_bgp_ip }}): it is the on-prem
       peer of the relay's BGP session.
+  loop: "{{ _evpn_cloud_infra_onprem_hosts }}"
 
 - name: Require the WireGuard relay address
   when: evpn_transport_type == 'wireguard'
@@ -75,7 +83,7 @@
     that:
       - evpn_wireguard_tunnel_ip is search('/')
       - evpn_wireguard_tunnel_ip | ansible.utils.ipv4('host/prefix') == evpn_wireguard_tunnel_ip
-      - evpn_wireguard_tunnel_ip | ansible.utils.ipv4('address') != _evpn_cloud_infra_onprem.evpn_bgp_ip
+      - evpn_wireguard_tunnel_ip | ansible.utils.ipv4('address') != hostvars[_evpn_cloud_infra_onprem_hosts[0]].evpn_bgp_ip
     fail_msg: >-
       evpn_wireguard_tunnel_ip must be an IPv4 interface address with a prefix, different from the on-prem BGP address
       (got {{ evpn_wireguard_tunnel_ip | to_json }}): it is the relay end of the
@@ -99,7 +107,7 @@
       - item | int >= 1
       - item | int <= 4294967295
     fail_msg: "evpn_bgp_asn values must be integers between 1 and 4294967295 (got {{ item | to_json }})."
-  loop: "{{ [_evpn_cloud_infra_onprem.evpn_bgp_asn, evpn_bgp_asn, evpn_bgp_workload_asn] }}"
+  loop: "{{ (_evpn_cloud_infra_onprem_hosts | map('extract', hostvars, 'evpn_bgp_asn') | list) + [evpn_bgp_asn, evpn_bgp_workload_asn] }}"
   loop_control:
     label: "{{ item }}"
 
@@ -115,37 +123,24 @@
       (got {{ _evpn_cloud_infra_max_prefix | to_json }}).
 
 # Argument specs accept numeric strings without rewriting role variables. Compare numeric values.
-- name: Require three distinct eBGP ASNs
+- name: Require distinct eBGP ASNs
+  vars:
+    _evpn_cloud_infra_asns: >-
+      {{ (_evpn_cloud_infra_onprem_hosts | map('extract', hostvars, 'evpn_bgp_asn') | list) + [evpn_bgp_asn, evpn_bgp_workload_asn] }}
   ansible.builtin.assert:
-    that: "([_evpn_cloud_infra_onprem.evpn_bgp_asn, evpn_bgp_asn, evpn_bgp_workload_asn] | map('int') | unique | length) == 3"
+    that: "(_evpn_cloud_infra_asns | map('int') | unique | length) == (_evpn_cloud_infra_asns | length)"
     fail_msg: >-
       The appliance and relay evpn_bgp_asn values and evpn_bgp_workload_asn must all differ: the relay sits between
-      two eBGP peers, and an equal ASN makes a session iBGP or invalid (got
-      {{ [_evpn_cloud_infra_onprem.evpn_bgp_asn, evpn_bgp_asn, evpn_bgp_workload_asn] | join(', ') }}).
-
-- name: Validate each on-prem peer from inventory
-  vars:
-    _evpn_cloud_infra_peer_ip: "{{ hostvars[item].evpn_bgp_ip | default('') }}"
-    _evpn_cloud_infra_peer_asn: "{{ hostvars[item].evpn_bgp_asn | default(0) | int }}"
-  ansible.builtin.assert:
-    that:
-      - _evpn_cloud_infra_peer_ip | ansible.utils.ipv4('address') is truthy
-      - (_evpn_cloud_infra_peer_ip | ansible.utils.ipv4('address')) == _evpn_cloud_infra_peer_ip
-      - _evpn_cloud_infra_peer_asn | int >= 1
-      - _evpn_cloud_infra_peer_asn | int <= 4294967295
-      - _evpn_cloud_infra_peer_asn | int not in [evpn_bgp_asn | int, evpn_bgp_workload_asn | int]
-    fail_msg: "Set a valid evpn_bgp_ip and a distinct evpn_bgp_asn for {{ item }}."
-  loop: "{{ groups.get('onprem', []) }}"
+      the appliance and workload peers, and an equal ASN makes a session iBGP or invalid (got
+      {{ _evpn_cloud_infra_asns | join(', ') }}).
 
 - name: Limit relay inventory to one appliance pair on a routed transport
-  vars:
-    _evpn_cloud_infra_appliances: "{{ groups.get('onprem', []) }}"
   ansible.builtin.assert:
     that:
-      - _evpn_cloud_infra_appliances | length <= 2
+      - _evpn_cloud_infra_onprem_hosts | length <= 2
       - >-
-        _evpn_cloud_infra_appliances | length < 2 or
+        _evpn_cloud_infra_onprem_hosts | length < 2 or
         (evpn_transport_type != 'wireguard'
-         and _evpn_cloud_infra_appliances | map('extract', hostvars, 'evpn_bgp_ip') | unique | length == 2
-         and _evpn_cloud_infra_appliances | map('extract', hostvars, 'evpn_bgp_asn') | map('int') | unique | length == 2)
+          and _evpn_cloud_infra_onprem_hosts | map('extract', hostvars, 'evpn_bgp_ip') | unique | length == 2
+          and _evpn_cloud_infra_onprem_hosts | map('extract', hostvars, 'evpn_bgp_asn') | map('int') | unique | length == 2)
     fail_msg: Provide one appliance or two multihoming appliances with distinct addresses and ASNs on a routed transport.

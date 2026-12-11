@@ -5,4 +5,4 @@ Address = {{ evpn_wireguard_tunnel_ip }}
 
 [Peer]
 PublicKey = {{ wg_client_public }}
-AllowedIPs = {{ _evpn_cloud_infra_onprem.evpn_bgp_ip }}/32, {{ evpn_stretches | map(attribute='subnet') | join(', ') }}
+AllowedIPs = {{ _evpn_cloud_infra_onprem_peers[0].ip }}/32, {{ evpn_stretches | map(attribute='subnet') | join(', ') }}
