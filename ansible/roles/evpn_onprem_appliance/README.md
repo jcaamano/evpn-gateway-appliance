@@ -5,10 +5,10 @@ VLAN trunk interface, per-stretch VXLAN interfaces and bridges, and FRR
 configured as the on-prem VTEP.
 
 See [`meta/argument_specs.yml`](meta/argument_specs.yml) for the full input
-schema (`evpn_transport_type`, `evpn_stretches`, `evpn_trunk_interface`, `infra_relay_host`, `evpn_bgp_asn`,
-`evpn_aws_vpn_tunnels`, `evpn_aws_infra_vpc_cidr`, `evpn_aws_workload_vpc_cidr`, `ocp_pod_network_cidr`). The latter
-three (plus `evpn_transport_network_cidr`) all default to the lab/dev values below if
-left unset — only override them if your VPC/pod-network CIDRs differ.
+schema (`evpn_transport_type`, `evpn_stretches`, `evpn_trunk_interface`, `evpn_bgp_ip`, `evpn_bgp_asn`,
+`evpn_aws_vpn_tunnels`, `evpn_aws_infra_vpc_cidr`, `evpn_aws_workload_vpc_cidr`). The two VPC
+CIDRs default to `10.100.0.0/16` and `10.200.0.0/16`; override them to match your VPCs.
+The relay is the sole host in `cloud_infra`.
 
 ## Input requirements
 
@@ -18,8 +18,7 @@ left unset — only override them if your VPC/pod-network CIDRs differ.
   without a prefix.
 - The three BGP ASNs must be distinct and in 1-4294967295.
 - `evpn_bgp_max_prefix` must be in 1-4294967295 (default `1000`).
-- `evpn_bgp_ip` must be an IPv4 address without a prefix inside `evpn_transport_network_cidr`
-  (default `10.44.44.0/24`).
+- `evpn_bgp_ip` must be an IPv4 address without a prefix.
 - WireGuard requires `evpn_wireguard_tunnel_ip` with an IPv4 interface prefix; its address must equal
   `evpn_bgp_ip`. Set the relay's distinct `evpn_wireguard_tunnel_ip`, explicit outer
   `evpn_wireguard_endpoint_ip`, and shared `evpn_wireguard_port` in 1-65535. `ansible_host` is management only.
@@ -28,17 +27,14 @@ left unset — only override them if your VPC/pod-network CIDRs differ.
 
 Two appliances form one multihoming pair with distinct VTEP addresses and `evpn_bgp_asn`
 values, one shared ESI/LACP edge and shared anycast stretch gateways. Each has its own
-customer gateway and two-tunnel VPN, advertising a distinct VTEP network inside the shared
-`evpn_transport_network_cidr`; workload route targets import both appliance ASNs. The customer
+customer gateway and two-tunnel VPN, advertising its `evpn_bgp_ip/32`;
+workload route targets import both appliance ASNs. The customer
 underlay must also route between the pair's VTEPs; AWS underlay imports admit only VPC prefixes.
-Every appliance's advertised VTEP network must also lie inside the shared provisioning `evpn_transport_network_cidr`
-(the controller's inventory value, default `10.44.44.0/24`), which AWS routes to the VPNs.
-Host-specific advertised networks must be disjoint; they do not replace that shared network.
+Provisioning derives AWS routes and security-group prefixes from each appliance's `evpn_bgp_ip/32`.
 This transport is not yet qualified for production (no MTU/MSS controls,
 FIPS validation or hardening yet, including the egress filter and fail-closed boot below). Set `evpn_bgp_ip` to the appliance VTEP address,
-`evpn_transport_network_cidr` to the network advertised to AWS (default `10.44.44.0/24`, containing the VTEP),
-`evpn_bgp_asn` to the customer gateway ASN, and `infra_relay_host` to the relay, which needs a
-`evpn_bgp_ip` host variable. `_evpn_onprem_appliance_evpn_peer` and `evpn_wireguard_port` are WireGuard-only.
+and `evpn_bgp_asn` to the customer gateway ASN. The relay needs a
+`evpn_bgp_ip` host variable. `evpn_wireguard_tunnel_ip` and `evpn_wireguard_port` are WireGuard-only.
 
 Supply each appliance's complete `evpn_aws_vpn_tunnels` list, with two `inside_cidr` records.
 `deploy.yml` fetches missing `outside_ip` and `secret_preshared_key` fields from AWS in memory,
@@ -53,7 +49,7 @@ IPsec needs Libreswan 5.0 or later (RHEL 10's; 4.x lacks `leftinterface-ip`). No
 installed; bootc images must ship it with XFRM interface support (tested with 5.4.1), and `/etc/ipsec.conf` and
 `/etc/ipsec.secrets` must include `/etc/ipsec.d`, as RHEL's do. The role runs
 `ega-aws-1` and `ega-aws-2` as route-based tunnels on `ipsec1` and `ipsec2`, which it reserves, with eBGP to AWS
-over each, advertising only `evpn_transport_network_cidr` and accepting only the two VPC prefixes; EVPN peers with the relay
+over each, advertising only `evpn_bgp_ip/32` and accepting only the two VPC prefixes; EVPN peers with the relay
 from `evpn_bgp_ip`. Other traffic the appliance sends to the VPCs takes the tunnel's 169.254 inside address as
 its source, which AWS does not route back, so test reachability from the VTEP address (`ping -I <evpn_bgp_ip>`).
 When one tunnel fails, flows using it stop until BGP notices, up to the 30 s BGP hold time, and then move to
@@ -148,7 +144,6 @@ Multihoming requires at least one stretch.
   roles:
     - evpn_onprem_appliance
   vars:
-    infra_relay_host: infra-router
     evpn_transport_type: wireguard
     evpn_wireguard_port: 51820
     evpn_bgp_ip: 10.44.44.1
@@ -160,7 +155,6 @@ Multihoming requires at least one stretch.
         name: production
         subnet: 10.42.1.0/24
         onprem_gateway: 10.42.1.1
-        cloud_gateway: 10.42.1.2
     evpn_trunk_interface: trunk0
 ```
 

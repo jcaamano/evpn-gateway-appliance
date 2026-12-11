@@ -11,7 +11,7 @@ schema.
 
 Two appliances form one Ethernet Segment pair with distinct VTEP addresses and customer
 gateway ASNs (`evpn_bgp_asn`), a shared LACP edge and shared anycast stretch gateways.
-Advertise distinct per-appliance VTEP networks within the shared `evpn_transport_network_cidr`;
+Advertise each appliance's `evpn_bgp_ip/32`;
 the workload imports both appliance ASNs. Real AWS multihoming forwarding remains unqualified.
 Creates, per on-premises appliance, a customer gateway and a dynamic-routing VPN connection with two
 tunnels on the role's Transit Gateway (TGW). AWS terminates IPsec; the EC2
@@ -44,9 +44,9 @@ Provisioning creates new VPCs and a TGW on every run, so after any failed run, r
 a new provisioning run: deploy fails when the project's VPNs don't match the appliances.
 
 The fresh TGW's defaults associate and propagate the VPN attachments to its default route table.
-Both VPC route tables send
-`evpn_transport_network_cidr` (default `10.44.44.0/24`) through the TGW. Each on-premises
-appliance advertises its own network within it over BGP; `available` means AWS
+Both VPC route tables send each appliance's `evpn_bgp_ip/32` through the TGW;
+security groups admit those same prefixes. Each on-premises
+appliance advertises its own `/32` over BGP; `available` means AWS
 provisioning completed, not that IKE/BGP sessions are up.
 
 Each VPN connection and its public IPv4 addresses bill hourly whether or not tunnels come up, so run

@@ -1,11 +1,9 @@
 ---
 evpn_transport_type: aws_vpn
 evpn_transport_mtu_mode: unsafe
-evpn_transport_network_cidr: 10.44.44.0/24
 
 evpn_aws_infra_vpc_cidr: 10.100.0.0/16
 evpn_aws_workload_vpc_cidr: 10.200.0.0/16
-ocp_pod_network_cidr: 10.128.0.0/16
 # simulate.yml adds this host in memory only. No AWS in emulation.
 evpn_aws_vpn_sim_management_ip: 172.20.20.26
 evpn_aws_vpn_health_check: false

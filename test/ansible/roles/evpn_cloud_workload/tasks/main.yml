@@ -68,11 +68,11 @@
 
 - name: Assign IPs to bridge SVIs
   ansible.builtin.command: >-
-    ip addr add {{ item.cloud_gateway }}/{{ item.subnet | ansible.utils.ipaddr('prefix') }}
+    ip addr add {{ evpn_test_workload_gateway_ips[item.name] }}/{{ item.subnet | ansible.utils.ipaddr('prefix') }}
     dev br-vni{{ 10000 + item.vlan }}
   loop: "{{ evpn_stretches }}"
   loop_control:
-    label: "{{ item.cloud_gateway }} on br-vni{{ 10000 + item.vlan }}"
+    label: "{{ evpn_test_workload_gateway_ips[item.name] }} on br-vni{{ 10000 + item.vlan }}"
   register: _evpn_cloud_workload_ip_add
   failed_when: >-
     _evpn_cloud_workload_ip_add.rc != 0

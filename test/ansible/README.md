@@ -22,7 +22,7 @@ emulated scenario lists a standalone VTEP in `cloud_workload`, runs
 
 | Role | Purpose |
 | --- | --- |
-| `evpn_onprem_appliance_sim` | Simulate the on-prem customer side the appliance attaches to: a VLAN trunk bridge, per-stretch VLAN sub-interfaces, and a network namespace per stretch acting as an on-prem host. `tasks/healthcheck.yml` asserts those hosts can reach the cloud gateway and, for IPsec, that the appliance drops the non-VPC test prefix and advertises only `evpn_transport_network_cidr` (AC3); `tasks/teardown_check.yml` checks what the appliance's teardown leaves. |
+| `evpn_onprem_appliance_sim` | Simulate the on-prem customer side the appliance attaches to: a VLAN trunk bridge, per-stretch VLAN sub-interfaces, and a network namespace per stretch acting as an on-prem host. `tasks/healthcheck.yml` asserts those hosts can reach the cloud gateway and, for IPsec, that the appliance drops the non-VPC test prefix and advertises only `evpn_bgp_ip/32` (AC3); `tasks/teardown_check.yml` checks what the appliance's teardown leaves. |
 | `evpn_cloud_workload` | Standalone workload VTEP for the emulated scenario. |
 | `evpn_aws_vpn_sim` | IPsec scenario only: two Libreswan responder connections per appliance VPN on the TGW plus FRR ASN 64512 advertising the VPC CIDRs plus the non-VPC test prefix 192.0.2.0/24 and installing the learned on-prem route. Uses the node image's FRR service. |
 | `evpn_kind_workload` | Kind-scenario workload fixtures: `tasks/create_pod.yml` applies the agnhost pod on the primary CUDN and extracts its stretched address and MAC; `tasks/delete_pod.yml` removes it and waits for the deletion. |

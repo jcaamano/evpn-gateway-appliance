@@ -39,10 +39,6 @@ argument_specs:
       evpn_wireguard_port:
         type: int
         description: WireGuard listen port. Set on the WireGuard server interface.
-      evpn_transport_network_cidr:
-        type: str
-        default: 10.44.44.0/24
-        description: CIDR covering the hosts' evpn_bgp_ip values. Its prefix length sets the WireGuard interface address.
       evpn_bgp_asn:
         type: int
         required: true
@@ -76,9 +72,6 @@ argument_specs:
           onprem_gateway:
             type: str
             description: Gateway IP on the on-prem bridge SVI for this stretch. Part of the shared playbook configuration model; not used by this role.
-          cloud_gateway:
-            type: str
-            description: Gateway IP on the cloud workload side for this stretch. Part of the shared playbook configuration model; not used by this role.
   validate:
     short_description: Validate the infra relay inputs without changing the host.
     description:

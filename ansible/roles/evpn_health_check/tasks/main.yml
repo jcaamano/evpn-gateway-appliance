@@ -156,7 +156,7 @@
 
 - name: "HEALTH [onprem]: BGP session to infra is Established"
   vars:
-    _relay: "{{ hostvars[infra_relay_host] }}"
+    _relay: "{{ hostvars[groups['cloud_infra'] | first] }}"
     _peer: >-
       {{ _relay.evpn_wireguard_tunnel_ip | ansible.utils.ipaddr('address')
          if evpn_transport_type == 'wireguard' else _relay.evpn_bgp_ip }}

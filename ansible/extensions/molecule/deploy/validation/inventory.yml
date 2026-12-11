@@ -5,7 +5,6 @@ all:
   vars:
     ansible_connection: ssh
     ansible_ssh_executable: /bin/false
-    infra_relay_host: relay-valid
     evpn_bgp_workload_asn: 65200
     evpn_transport_type: "{{ _transport | default('direct-connect') }}"
     _valid_stretches:

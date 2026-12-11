@@ -81,31 +81,6 @@
       (got {{ evpn_wireguard_tunnel_ip | to_json }}): it is the relay end of the
       WireGuard tunnel.
 
-# Match the template's fallback: argument-spec defaults do not populate role variables.
-- name: Validate the effective WireGuard network
-  when: evpn_transport_type == 'wireguard'
-  vars:
-    _evpn_cloud_infra_tunnel_cidr: "{{ evpn_transport_network_cidr | default('10.44.44.0/24') }}"
-  block:
-    - name: Require a canonical IPv4 tunnel network CIDR
-      ansible.builtin.assert:
-        that:
-          - _evpn_cloud_infra_tunnel_cidr | ansible.utils.ipaddr('ipv4') is truthy
-          - >-
-            (_evpn_cloud_infra_tunnel_cidr | ansible.utils.ipaddr('network/prefix'))
-            == _evpn_cloud_infra_tunnel_cidr
-        fail_msg: >-
-          evpn_transport_network_cidr must be a canonical IPv4 network such as 10.44.44.0/24
-          (got {{ _evpn_cloud_infra_tunnel_cidr | to_json }}).
-
-    - name: Require the relay tunnel address inside evpn_transport_network_cidr
-      ansible.builtin.assert:
-        that:
-          - (evpn_wireguard_tunnel_ip | ansible.utils.ipaddr(_evpn_cloud_infra_tunnel_cidr)) is truthy
-        fail_msg: >-
-          evpn_bgp_ip must belong to evpn_transport_network_cidr ({{ _evpn_cloud_infra_tunnel_cidr }}):
-          that CIDR supplies the WireGuard interface address.
-
 - name: Require the WireGuard port
   when: evpn_transport_type == 'wireguard'
   ansible.builtin.assert:

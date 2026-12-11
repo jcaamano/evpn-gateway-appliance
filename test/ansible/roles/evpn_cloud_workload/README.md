@@ -11,13 +11,13 @@ and peering with the infra relay.
 > (`context.md`, "The prototype at a glance").
 
 See [`meta/argument_specs.yml`](meta/argument_specs.yml) for the full input
-schema (`evpn_stretches`, `bgp`).
+schema (`evpn_stretches`, `evpn_bgp_ip`, `evpn_bgp_asn`, `evpn_test_workload_gateway_ips`).
 
 ## Requirements
 
-- `infra_relay_host` must name an actual inventory host with a `evpn_bgp_ip`
-  host variable (defaults to `infra-router`; no multi-peer/HA support yet).
+- The sole host in `cloud_infra` supplies `evpn_bgp_ip` and `evpn_bgp_asn`.
 - `evpn_bgp_ip` set as a host variable on the host this role runs against.
+- `evpn_test_workload_gateway_ips` maps stretch names to simulator gateway addresses.
 
 ## Teardown
 

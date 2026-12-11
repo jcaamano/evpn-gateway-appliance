@@ -14,7 +14,7 @@ router bgp {{ evpn_bgp_workload_asn }}
  no bgp ebgp-requires-policy
  no bgp default ipv4-unicast
  !
-{% set infra_host = hostvars[infra_relay_host] %}
+{% set infra_host = hostvars[groups['cloud_infra'] | first] %}
 {% set onprem_hosts = groups.get('onprem', []) %}
 {% set onprem_asns = onprem_hosts | map('extract', hostvars, 'evpn_bgp_asn') | list %}
  neighbor {{ infra_host.evpn_bgp_ip }} remote-as {{ infra_host.evpn_bgp_asn }}

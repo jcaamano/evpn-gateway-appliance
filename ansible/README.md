@@ -119,8 +119,8 @@ before provisioning, then run the same playbooks. To tear down, run
 change transport, tear down and provision again.
 Two appliances form one multihoming Ethernet Segment pair: distinct VTEP addresses and
 `evpn_bgp_asn` values, a shared ESI and anycast gateways, and one shared edge L2 through LACP.
-Each retains its own customer gateway and VPN connection (two tunnels); advertise distinct
-VTEP networks inside the shared `evpn_transport_network_cidr`. The workload imports every appliance ASN. Without `inventory/hosts.yml`,
+Each retains its own customer gateway and VPN connection (two tunnels); advertise each
+`evpn_bgp_ip/32`. The workload imports every appliance ASN. Without `inventory/hosts.yml`,
 the generated inventory makes the control node the appliance. For a remote appliance,
 write that inventory before the first provision, listing it under `onprem`.
 Keep per-host settings in `inventory/host_vars/<host>.yml`; the generated template preserves
@@ -187,22 +187,20 @@ specifically:
   unconditionally; it requires an explicit admin CIDR.
 - Added a defensive EVPN `maximum-prefix` to the FRR templates.
 - Replaced hardcoded `hostvars['infra-router']`/`hostvars['workload-router']`
-  lookups (and static `hostname` lines) with the explicit `infra_relay_host`
-  variable, the `cloud_workload` inventory group, and `inventory_hostname`,
-  so renaming those inventory hosts just needs the one matching variable
-  updated, not template edits.
+  lookups (and static `hostname` lines) with the `cloud_infra` and `cloud_workload`
+  inventory groups and `inventory_hostname`, so renaming those inventory hosts
+  does not require template edits.
 - Use the embedded payload's FRR version instead of deriving a version from an
   inventory image tag.
 - Replaced hardcoded WireGuard `AllowedIPs` CIDRs with values derived from
   `evpn_stretches` (server side) and the
-  `evpn_aws_infra_vpc_cidr`/`evpn_aws_workload_vpc_cidr`/`ocp_pod_network_cidr` variables
-  (client side) — all three default to their previous hardcoded values if
+  `evpn_aws_infra_vpc_cidr`/`evpn_aws_workload_vpc_cidr` variables
+  (client side) — both default to their previous hardcoded values if
   left unset.
 - Replaced `/24`-assumption bridge-SVI and namespace-IP derivations
   (`ansible.utils.ipaddr`/`ipmath` now read the actual prefix length from each
   stretch's `subnet`) and the regex-derived on-prem tunnel `/24` (now the
-  explicit `evpn_transport_network_cidr` variable, defaulting to the previous
-  `10.44.44.0/24`) — so non-`/24` evpn_stretches and tunnel subnets are no longer
+  host's explicit `evpn_wireguard_tunnel_ip` prefix) — so non-`/24` stretches and tunnel subnets are no longer
   silently mishandled.
 - Added `ansible.utils` (used via `ipsubnet` but undeclared) to
   `galaxy.yml` dependencies.

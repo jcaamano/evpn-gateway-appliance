@@ -4,11 +4,7 @@
 
 evpn_transport_type: wireguard
 evpn_transport_mtu_mode: unsafe
-evpn_transport_network_cidr: 10.44.44.0/24
 evpn_wireguard_port: 51820
-
-# Fabric peers — must match a host name in cloud_infra.
-infra_relay_host: infra-router
 
 evpn_bgp_workload_asn: 65200
 
@@ -18,23 +14,24 @@ evpn_bgp_workload_asn: 65200
 # collection's natural defaults.
 evpn_aws_infra_vpc_cidr: 10.100.0.0/16
 evpn_aws_workload_vpc_cidr: 10.200.0.0/16
-ocp_pod_network_cidr: 10.128.0.0/16
 
 evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24
     onprem_gateway: 10.42.1.1
-    cloud_gateway: 10.42.1.2
 
   - vlan: 200
     name: staging
     subnet: 10.42.2.0/24
     onprem_gateway: 10.42.2.1
-    cloud_gateway: 10.42.2.2
 
   - vlan: 300
     name: management
     subnet: 10.42.3.0/24
     onprem_gateway: 10.42.3.1
-    cloud_gateway: 10.42.3.2
+
+evpn_test_workload_gateway_ips:
+  production: 10.42.1.2
+  staging: 10.42.2.2
+  management: 10.42.3.2

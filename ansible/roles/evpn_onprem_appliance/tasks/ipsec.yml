@@ -4,22 +4,18 @@
   ansible.builtin.assert:
     that:
       - evpn_bgp_ip | ansible.utils.ipv4('address') == evpn_bgp_ip
-      - >-
-        evpn_transport_network_cidr | default('10.44.44.0/24') | ansible.utils.ipv4('network/prefix') ==
-        evpn_transport_network_cidr | default('10.44.44.0/24')
-      - evpn_bgp_ip | ansible.utils.ipv4(evpn_transport_network_cidr | default('10.44.44.0/24')) == evpn_bgp_ip
-      - hostvars[infra_relay_host].evpn_bgp_ip | ansible.utils.ipv4('address') == hostvars[infra_relay_host].evpn_bgp_ip
+      - _evpn_onprem_appliance_relay.evpn_bgp_ip | ansible.utils.ipv4('address') == _evpn_onprem_appliance_relay.evpn_bgp_ip
       # Traffic to an address outside the VPC prefixes would bypass the tunnels.
       - >-
-        hostvars[infra_relay_host].evpn_bgp_ip | ansible.utils.ipv4(evpn_aws_infra_vpc_cidr | default('10.100.0.0/16')) ==
-        hostvars[infra_relay_host].evpn_bgp_ip
+        _evpn_onprem_appliance_relay.evpn_bgp_ip | ansible.utils.ipv4(evpn_aws_infra_vpc_cidr | default('10.100.0.0/16')) ==
+        _evpn_onprem_appliance_relay.evpn_bgp_ip
       - >-
         groups.get('cloud_workload', []) | map('extract', hostvars) | selectattr('evpn_bgp_ip', 'defined')
         | map(attribute='evpn_bgp_ip') | reject('ansible.utils.in_network', evpn_aws_workload_vpc_cidr | default('10.200.0.0/16'))
         | list | length == 0
     fail_msg: >-
-      Set evpn_aws_vpn_tunnels to this appliance's secret two-tunnel AWS VPN handoff, with evpn_bgp_ip
-      inside evpn_transport_network_cidr, the relay's private IPv4 address inside evpn_aws_infra_vpc_cidr and each cloud_workload
+      Set evpn_bgp_ip to the appliance's VTEP IPv4 address,
+      the relay's private IPv4 address inside evpn_aws_infra_vpc_cidr and each cloud_workload
       host's inside evpn_aws_workload_vpc_cidr.
 
 - name: Validate the IPsec customer gateway and tunnel count

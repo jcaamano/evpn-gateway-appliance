@@ -8,10 +8,10 @@ argument_specs:
         host networking and FRR configuration for the evpn_stretches, and peering
         with the infra relay.
     options:
-      infra_relay_host:
-        type: str
+      evpn_test_workload_gateway_ips:
+        type: dict
         required: true
-        description: Inventory hostname of the infra-VPC relay peer; its evpn_bgp_ip host variable is used as the BGP neighbor address.
+        description: Workload simulator gateway addresses keyed by stretch name.
       evpn_bgp_ip:
         type: str
         required: true
@@ -23,7 +23,7 @@ argument_specs:
         description: >-
           VLAN evpn_stretches extended between on-prem and cloud; the same list must
           be configured consistently across the fabric roles. vlan, name, subnet
-          and cloud_gateway are used to build the per-stretch VXLAN interfaces
+          are used to build the per-stretch VXLAN interfaces
           and bridges.
         options:
           vlan:
@@ -38,10 +38,6 @@ argument_specs:
             type: str
             required: true
             description: IPv4 /24 subnet for this stretch. Used as the per-stretch bridge subnet.
-          cloud_gateway:
-            type: str
-            required: true
-            description: Gateway IP on the cloud workload side for this stretch. Assigned as the SVI gateway on the per-stretch bridge.
           onprem_gateway:
             type: str
             description: Gateway IP on the on-prem bridge SVI for this stretch. Part of the shared playbook configuration model; not used by this role.

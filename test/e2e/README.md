@@ -220,8 +220,8 @@ sudo EGA_SCENARIOS=emulated EGA_STAGE=destroy test/e2e/run.sh
 
 `emulated` runs the WireGuard transport and `ipsec` the IPsec one. The `ipsec` inventory
 reuses the `multihoming` evpn_stretches and physical trunk settings, adding `group_vars/all/ipsec.yml`.
-Its two appliances have ASNs 65044/65045 and VTEPs 10.44.44.1/10.44.44.5, advertising independent /32s
-inside the shared 10.44.44.0/24. They share ESI `03:02:65:67:61:00:01:00:00:01`, anycast gateways and
+Its two appliances have ASNs 65044/65045 and VTEPs 10.44.44.1/10.44.44.5, advertising independent /32s.
+They share ESI `03:02:65:67:61:00:01:00:00:01`, anycast gateways and
 a bonded edge host with one LACP member per appliance. The shared simulator creates one set of VM
 namespaces on that edge, .11 in each stretch; the topology's edge SVI keeps .10. The relay (65100)
 peers with both ASNs and preserves next hops; the workload (65200) imports both appliance ASNs.

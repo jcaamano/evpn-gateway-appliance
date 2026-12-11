@@ -12,16 +12,13 @@
   vars:
   # A baseline the on-prem role's argument specs accept; invalid cases override one part of it.
     _valid:
-      infra_relay_host: infra-router
       evpn_trunk_interface: trunk0
       evpn_stretches: &id001
         - vlan: 100
           name: production
           subnet: 10.42.1.0/24
           onprem_gateway: 10.42.1.1
-          cloud_gateway: 10.42.1.2
       evpn_transport_type: direct-connect
-      evpn_transport_network_cidr: 10.44.44.0/24
       evpn_bgp_ip: 10.44.44.1
       evpn_wireguard_tunnel_ip: 10.44.44.1/24
       evpn_bgp_asn: 65044
@@ -31,18 +28,18 @@
         expect: must be 2-4094
         vars:
           evpn_stretches:
-            - {vlan: 1, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
+            - {vlan: 1, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
       - description: a stretch above the 802.1Q VLAN range
         expect: must be 2-4094
         vars:
           evpn_stretches:
-            - {vlan: 4095, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
+            - {vlan: 4095, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
       - description: two evpn_stretches on the same VLAN (same derived VNI, bridge and sub-interface)
         expect: must be unique
         vars:
           evpn_stretches:
-            - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
-            - {vlan: 100, name: staging, subnet: 10.42.2.0/24, onprem_gateway: 10.42.2.1, cloud_gateway: 10.42.2.2}
+            - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
+            - {vlan: 100, name: staging, subnet: 10.42.2.0/24, onprem_gateway: 10.42.2.1}
       - description: the same VLAN as an integer and a numeric string
         expect: must be unique
         vars:
@@ -149,48 +146,32 @@
         expect: must be plain IPv4 addresses
         vars:
           evpn_bgp_ip: 10.44.44.1/24
-        omit: [evpn_transport_network_cidr]
       - description: a cloud tunnel address carrying a prefix
         expect: must be plain IPv4 addresses
         peer_host: relay-ip-prefix
         vars: {}
-        omit: [evpn_transport_network_cidr]
       - description: equal tunnel addresses
         expect: WireGuard requires IPv4 interface addresses
         peer_host: relay-ip-equal
         vars:
           evpn_transport_type: wireguard
           evpn_wireguard_port: 51820
-        omit: [evpn_transport_network_cidr]
-      - description: a tunnel CIDR with host bits set
-        expect: canonical IPv4 network
-        vars:
-          evpn_transport_network_cidr: 10.44.44.1/24
-      - description: a tunnel address outside the tunnel network CIDR
-        expect: must both belong to evpn_transport_network_cidr
-        vars:
-          evpn_bgp_ip: 10.99.99.1
-      - description: tunnel addresses outside the omitted CIDR's effective default
-        expect: must both belong to evpn_transport_network_cidr
-        peer_host: relay-outside-network
+      - description: a WireGuard address without its interface prefix
+        expect: WireGuard requires IPv4 interface addresses
         vars:
           evpn_transport_type: wireguard
           evpn_wireguard_port: 51820
-          evpn_bgp_ip: 10.99.99.1
-          evpn_wireguard_tunnel_ip: 10.99.99.1/24
-        omit: [evpn_transport_network_cidr]
+          evpn_wireguard_tunnel_ip: 10.44.44.1
       - description: WireGuard port zero
         expect: UDP port between 1 and 65535
         vars:
           evpn_transport_type: wireguard
           evpn_wireguard_port: 0
-        omit: [evpn_transport_network_cidr]
       - description: a WireGuard port above the UDP range
         expect: UDP port between 1 and 65535
         vars:
           evpn_transport_type: wireguard
           evpn_wireguard_port: 70000
-        omit: [evpn_transport_network_cidr]
   tasks:
   # The same entry point deploy.yml calls, including its argument spec.
     - name: Accept an on-prem configuration without the cloud-side gateway and tunnel extras
@@ -198,7 +179,6 @@
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: validate
       vars:
-        infra_relay_host: "infra-router"
         evpn_trunk_interface: "trunk0"
         evpn_stretches:
           - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
@@ -208,20 +188,20 @@
         evpn_bgp_asn: 65044
         evpn_bgp_workload_asn: 65200
 
-    - name: Accept WireGuard defaults and ignore the unused cloud gateway
+    - name: Accept explicit WireGuard interface prefixes and numeric string ASNs
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: validate
       vars:
-        infra_relay_host: "infra-router"
         evpn_trunk_interface: "trunk0"
         evpn_stretches:
-          - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: configured-separately}
+          - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
         evpn_transport_type: wireguard
         evpn_wireguard_port: 51820
-        evpn_bgp_ip: 10.44.44.1
-        evpn_wireguard_tunnel_ip: 10.44.44.1/24
+        evpn_bgp_ip: 10.99.99.1
+        evpn_wireguard_tunnel_ip: 10.99.99.1/30
         evpn_bgp_asn: "65044"
+        _evpn_onprem_appliance_relay: "{{ hostvars['relay-explicit-prefix'] }}"
         evpn_bgp_workload_asn: 65200
 
     - name: Accept the shared IPsec selector without WireGuard-only inputs
@@ -229,7 +209,6 @@
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: validate
       vars:
-        infra_relay_host: "infra-router"
         evpn_trunk_interface: "trunk0"
         evpn_stretches: *id001
         evpn_transport_type: aws_vpn
@@ -243,7 +222,6 @@
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: validate
       vars:
-        infra_relay_host: "infra-router"
         evpn_trunk_interface: "trunk0"
         evpn_stretches:
           - {vlan: 2, name: production, subnet: 10.42.1.0/30, onprem_gateway: 10.42.1.1}
@@ -263,11 +241,9 @@
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: validate
       vars:
-        infra_relay_host: "infra-router"
         evpn_trunk_interface: "trunk0"
         evpn_stretches: *id001
         evpn_transport_type: direct-connect
-        evpn_transport_network_cidr: 10.44.44.0/24
         evpn_bgp_ip: 10.44.44.1
         evpn_wireguard_tunnel_ip: 10.44.44.1/24
         evpn_bgp_asn: 65044

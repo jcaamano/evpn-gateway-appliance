@@ -15,7 +15,6 @@
         evpn_wireguard_tunnel_ip: '{{ _case.vars.evpn_wireguard_tunnel_ip | default(_valid.evpn_wireguard_tunnel_ip) }}'
         _evpn_cloud_infra_onprem: "{{ hostvars[_case.peer_host | default('inventory-appliance')] }}"
         evpn_bgp_workload_asn: '{{ _case.vars.evpn_bgp_workload_asn | default(_valid.evpn_bgp_workload_asn) }}'
-        evpn_transport_network_cidr: "{{ _case.vars.evpn_transport_network_cidr | default('10.44.44.0/24') }}"
         evpn_bgp_max_prefix: '{{ _case.vars.evpn_bgp_max_prefix | default(1000) }}'
     - name: "Fail when the role accepted {{ _case.description }}"
       ansible.builtin.fail:

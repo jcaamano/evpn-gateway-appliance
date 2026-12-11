@@ -30,6 +30,9 @@
   ansible.builtin.set_fact:
     _evpn_aws_infra_region: "{{ evpn_aws_region }}"
     _evpn_aws_infra_admin_cidr: "{{ evpn_aws_admin_cidr if evpn_aws_admin_cidr | length > 0 else '0.0.0.0/0' }}"
+    _evpn_aws_infra_onprem_prefixes: >-
+      {{ (groups.get('onprem', []) | map('extract', hostvars, 'evpn_bgp_ip') | list
+          or [evpn_bgp_ip]) | map('regex_replace', '$', '/32') | list }}
 
 - name: Validate AWS Site-to-Site VPN inputs
   ansible.builtin.include_tasks: vpn_preflight.yml
@@ -311,8 +314,10 @@
       --protocol -1 --cidr {{ evpn_aws_infra_vpc_cidr }} 2>/dev/null || true
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
       --protocol -1 --cidr {{ evpn_aws_workload_vpc_cidr }} 2>/dev/null || true
+    {% for prefix in _evpn_aws_infra_onprem_prefixes %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol -1 --cidr {{ evpn_transport_network_cidr | default('10.44.44.0/24') }} 2>/dev/null || true
+      --protocol -1 --cidr {{ prefix }} 2>/dev/null || true
+    {% endfor %}
   changed_when: false
 
 - name: Create Workload router SG
@@ -336,8 +341,10 @@
       --protocol -1 --cidr {{ evpn_aws_infra_vpc_cidr }} 2>/dev/null || true
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
       --protocol -1 --cidr {{ evpn_aws_workload_vpc_cidr }} 2>/dev/null || true
+    {% for prefix in _evpn_aws_infra_onprem_prefixes %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol -1 --cidr {{ evpn_transport_network_cidr | default('10.44.44.0/24') }} 2>/dev/null || true
+      --protocol -1 --cidr {{ prefix }} 2>/dev/null || true
+    {% endfor %}
   changed_when: false
 
 # ── EC2 Instances ──────────────────────────────────────────────────
@@ -439,15 +446,16 @@
     timeout: 300
 
 # ── Add on-prem route to workload VPC ──────────────────────────────
-- name: Add on-prem WG CIDR route to Workload RT via TGW
+- name: Add on-prem VTEP routes to Workload RT via TGW
   ansible.builtin.command: >
     aws ec2 create-route --region {{ _evpn_aws_infra_region }}
     --route-table-id {{ _evpn_aws_infra_workload_rt.stdout | trim }}
-    --destination-cidr-block {{ evpn_transport_network_cidr | default('10.44.44.0/24') }}
+    --destination-cidr-block {{ item }}
     --transit-gateway-id {{ _evpn_aws_infra_tgw.stdout | trim }}
   register: _evpn_aws_infra_r
   failed_when: _evpn_aws_infra_r.rc != 0 and 'already exists' not in _evpn_aws_infra_r.stderr
   changed_when: _evpn_aws_infra_r.rc == 0
+  loop: "{{ _evpn_aws_infra_onprem_prefixes }}"
 
 # ── Add TGW static route for on-prem via infra ────────────────────
 - name: Get TGW route table
@@ -463,25 +471,27 @@
   ansible.builtin.include_tasks: vpn.yml
   when: evpn_transport_type == 'aws_vpn'
 
-- name: Add TGW static route for on-prem CIDR
+- name: Add TGW static routes for on-prem VTEPs
   ansible.builtin.command: >
     aws ec2 create-transit-gateway-route --region {{ _evpn_aws_infra_region }}
     --transit-gateway-route-table-id {{ _evpn_aws_infra_tgw_rt.stdout | trim }}
-    --destination-cidr-block {{ evpn_transport_network_cidr | default('10.44.44.0/24') }}
+    --destination-cidr-block {{ item }}
     --transit-gateway-attachment-id {{ _evpn_aws_infra_tgw_infra.stdout | trim }}
   register: _evpn_aws_infra_r
   failed_when: _evpn_aws_infra_r.rc != 0 and 'already exists' not in _evpn_aws_infra_r.stderr
   changed_when: _evpn_aws_infra_r.rc == 0
   when: evpn_transport_type != 'aws_vpn'
+  loop: "{{ _evpn_aws_infra_onprem_prefixes }}"
 
-- name: Add on-prem WG CIDR route to Infra RT via ENI
+- name: Add on-prem VTEP routes to Infra RT via ENI
   ansible.builtin.shell: |
     ENI=$(aws ec2 describe-instances --region {{ _evpn_aws_infra_region }} \
       --instance-ids {{ _evpn_aws_infra_infra_instance_id.stdout | trim }} \
       --query "Reservations[0].Instances[0].NetworkInterfaces[0].NetworkInterfaceId" --output text)
     aws ec2 create-route --region {{ _evpn_aws_infra_region }} \
       --route-table-id {{ _evpn_aws_infra_infra_rt.stdout | trim }} \
-      --destination-cidr-block {{ evpn_transport_network_cidr | default('10.44.44.0/24') }} \
+      --destination-cidr-block {{ item }} \
       --network-interface-id $ENI 2>/dev/null || true
   changed_when: false
   when: evpn_transport_type != 'aws_vpn'
+  loop: "{{ _evpn_aws_infra_onprem_prefixes }}"

@@ -1,23 +1,24 @@
 ---
 # Common values for the emulated multihoming fabric. Per-appliance underlay
 # addresses and ASNs remain in hosts.yml because they are intentionally unique.
-infra_relay_host: relay
 evpn_stretches:
   - vlan: 100
     name: production
     subnet: 10.42.1.0/24
     onprem_gateway: 10.42.1.1
-    cloud_gateway: 10.42.1.2
   - vlan: 200
     name: staging
     subnet: 10.42.2.0/24
     onprem_gateway: 10.42.2.1
-    cloud_gateway: 10.42.2.2
   - vlan: 300
     name: management
     subnet: 10.42.3.0/24
     onprem_gateway: 10.42.3.1
-    cloud_gateway: 10.42.3.2
+
+evpn_test_workload_gateway_ips:
+  production: 10.42.1.2
+  staging: 10.42.2.2
+  management: 10.42.3.2
 
 evpn_transport_type: direct-connect
 

@@ -7,7 +7,7 @@
     set -o pipefail;
     podman exec frr vtysh -c "show bgp summary json" |
     python3 -c "import sys,json; d=json.load(sys.stdin);
-    p=d['ipv4Unicast']['peers']['{{ hostvars[infra_relay_host].evpn_bgp_ip }}'];
+    p=d['ipv4Unicast']['peers']['{{ hostvars[groups['cloud_infra'] | first].evpn_bgp_ip }}'];
     assert p['state']=='Established', f'state={p[\"state\"]}'"
   changed_when: false
 
@@ -24,10 +24,10 @@
     label: "VNI {{ 10000 + item.vlan }} ({{ item.name }})"
 
 - name: "HEALTH [workload]: Ping on-prem gateway"
-  ansible.builtin.command: ping -c 2 -W 3 -I {{ item.cloud_gateway }} {{ item.onprem_gateway }}
+  ansible.builtin.command: ping -c 2 -W 3 -I {{ evpn_test_workload_gateway_ips[item.name] }} {{ item.onprem_gateway }}
   register: _evpn_cloud_workload_ping
   changed_when: false
   failed_when: _evpn_cloud_workload_ping.rc != 0
   loop: "{{ evpn_stretches }}"
   loop_control:
-    label: "{{ item.cloud_gateway }} → {{ item.onprem_gateway }}"
+    label: "{{ evpn_test_workload_gateway_ips[item.name] }} → {{ item.onprem_gateway }}"

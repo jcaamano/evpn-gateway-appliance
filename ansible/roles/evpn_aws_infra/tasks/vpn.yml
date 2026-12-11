@@ -28,12 +28,13 @@
     loop_var: _evpn_aws_infra_vpn_appliance
     label: "{{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}"
 
-- name: Route the on-premises network through the TGW
+- name: Route the on-premises VTEPs through the TGW
   ansible.builtin.command: >
     aws ec2 create-route --region {{ _evpn_aws_infra_region }}
     --route-table-id {{ _evpn_aws_infra_infra_rt.stdout | trim }}
-    --destination-cidr-block {{ evpn_transport_network_cidr | default('10.44.44.0/24') }}
+    --destination-cidr-block {{ item }}
     --transit-gateway-id {{ _evpn_aws_infra_tgw.stdout | trim }}
   register: _evpn_aws_infra_r
   failed_when: _evpn_aws_infra_r.rc != 0 and 'already exists' not in _evpn_aws_infra_r.stderr
   changed_when: _evpn_aws_infra_r.rc == 0
+  loop: "{{ _evpn_aws_infra_onprem_prefixes }}"

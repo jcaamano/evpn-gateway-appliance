@@ -29,12 +29,11 @@ provisioner:
             evpn_bgp_ip: 10.200.0.1
     group_vars:
       all:
-        infra_relay_host: ega-teardown-relay
         evpn_bgp_workload_asn: 65200
         evpn_transport_type: wireguard
         evpn_wireguard_port: 51820
         evpn_stretches:
-          - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
+          - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
     host_vars:
       ega-teardown-onprem:
         evpn_trunk_interface: trunk0

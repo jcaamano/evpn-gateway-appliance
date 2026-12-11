@@ -4,10 +4,8 @@ all:
   vars:
     ansible_connection: ssh
     ansible_ssh_executable: /bin/false
-    infra_relay_host: relay-valid
     evpn_bgp_workload_asn: 65200
     evpn_transport_type: aws_vpn
-    evpn_transport_network_cidr: 10.44.44.0/24
     evpn_trunk_interface: eth1
     evpn_stretches:
       - vlan: 100
@@ -27,7 +25,6 @@ all:
         appliance-valid:
           evpn_bgp_ip: 10.44.44.1
           evpn_bgp_asn: 65044
-          evpn_transport_network_cidr: 10.44.44.1/32
           evpn_aws_vpn_customer_gateway_ip: 192.0.2.1
           evpn_aws_vpn_tunnels:
             - {inside_cidr: 169.254.10.0/30, outside_ip: 192.0.2.11, secret_preshared_key: TEST_ONLY_EGA_IPSEC_1}
@@ -35,7 +32,6 @@ all:
         appliance-peer:
           evpn_bgp_ip: 10.44.44.5
           evpn_bgp_asn: 65045
-          evpn_transport_network_cidr: 10.44.44.5/32
           evpn_aws_vpn_customer_gateway_ip: 192.0.2.2
           evpn_aws_vpn_tunnels:
             - {inside_cidr: 169.254.12.0/30, outside_ip: 192.0.2.13, secret_preshared_key: TEST_ONLY_EGA_IPSEC_3}

@@ -7,11 +7,11 @@
 - name: Deploy the on-prem appliance
   hosts: onprem
   pre_tasks:
-    - name: Resolve the relay endpoint on the container underlay
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        line: "{{ hostvars[infra_relay_host].ansible_facts.default_ipv4.address }} {{ infra_relay_host }}"
-        unsafe_writes: true
+    - name: Set the relay WireGuard endpoint on the container underlay
+      ansible.builtin.set_fact:
+        evpn_wireguard_endpoint_ip: "{{ hostvars[groups['cloud_infra'] | first].ansible_facts.default_ipv4.address }}"
+      delegate_to: "{{ groups['cloud_infra'] | first }}"
+      delegate_facts: true
   roles:
     - network.evpn_gateway.evpn_onprem_appliance
 

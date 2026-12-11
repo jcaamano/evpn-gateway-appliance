@@ -1,8 +1,6 @@
 ---
-# Each appliance has its own VPN connection (customer gateway, two tunnels) and its own VTEP network inside the
-# shared evpn_transport_network_cidr in group_vars/all/ipsec.yml, so it keeps a full copy of tunnel here.
+# Each appliance has its own VPN connection (customer gateway, two tunnels) and VTEP /32.
 evpn_bgp_ip: 10.44.44.1
-evpn_transport_network_cidr: 10.44.44.1/32
 
 # PUBLIC TEST-ONLY PSKs for an isolated, disposable lab. Never use these in AWS
 # or on a real customer gateway. This fixture deliberately matches the handoff

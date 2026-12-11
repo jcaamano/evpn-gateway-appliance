@@ -31,10 +31,6 @@ argument_specs:
             type: str
             required: true
             description: Gateway IP on the on-prem bridge SVI for this stretch. Pinged to verify on-prem gateway reachability.
-          cloud_gateway:
-            type: str
-            required: true
-            description: Gateway IP on the cloud workload side for this stretch. Pinged to verify cloud gateway reachability.
       evpn_aws_vpn_health_check:
         type: bool
         description: >-

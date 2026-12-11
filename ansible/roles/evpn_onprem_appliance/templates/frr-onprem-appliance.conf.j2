@@ -26,9 +26,9 @@ exit
 !
 {% endfor %}
 {% endif %}
-{% set evpn_peer = hostvars[infra_relay_host].evpn_bgp_ip if evpn_transport_type == 'aws_vpn' else _evpn_onprem_appliance_evpn_peer %}
+{% set evpn_peer = _evpn_onprem_appliance_evpn_peer %}
 {% if evpn_transport_type == 'aws_vpn' %}
-ip prefix-list EGA-AWS-OUT seq 5 permit {{ evpn_transport_network_cidr | default('10.44.44.0/24') }}
+ip prefix-list EGA-AWS-OUT seq 5 permit {{ evpn_bgp_ip }}/32
 ip prefix-list EGA-AWS-IN seq 5 permit {{ evpn_aws_infra_vpc_cidr | default('10.100.0.0/16') }}
 ip prefix-list EGA-AWS-IN seq 10 permit {{ evpn_aws_workload_vpc_cidr | default('10.200.0.0/16') }}
 !
@@ -63,7 +63,7 @@ router bgp {{ evpn_bgp_asn }}
 {% endif %}
  !
  address-family ipv4 unicast
-  network {{ evpn_transport_network_cidr | default('10.44.44.0/24') }}
+  network {{ evpn_bgp_ip }}/32
 {% if evpn_transport_type == 'aws_vpn' %}
 {% for t in _evpn_onprem_appliance_ipsec_peers %}
   neighbor {{ t.aws_inside_ip }} activate
@@ -96,6 +96,6 @@ router bgp {{ evpn_bgp_asn }}
  exit-address-family
 exit
 !
-ip route {{ evpn_transport_network_cidr | default('10.44.44.0/24') }} blackhole
+ip route {{ evpn_bgp_ip }}/32 blackhole
 !
 end

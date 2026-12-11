@@ -63,10 +63,6 @@ argument_specs:
       evpn_wireguard_port:
         type: int
         description: WireGuard UDP port opened on the infra security group.
-      evpn_transport_network_cidr:
-        type: str
-        default: 10.44.44.0/24
-        description: Advertised transport network.
       evpn_transport_mtu_mode:
         type: str
         choices: [safe, unsafe]

@@ -1,5 +1,5 @@
 ---
-_evpn_onprem_appliance_relay: "{{ hostvars[infra_relay_host] }}"
+_evpn_onprem_appliance_relay: "{{ hostvars[groups['cloud_infra'] | first] }}"
 _evpn_onprem_appliance_multihoming: "{{ groups.get('onprem', []) | length == 2 }}"
 _evpn_onprem_appliance_es_sys_mac: "02:65:67:61:00:01"
 _evpn_onprem_appliance_es_id: 1

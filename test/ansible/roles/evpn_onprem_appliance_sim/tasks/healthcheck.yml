@@ -8,14 +8,14 @@
 - name: "HEALTH [onprem-sim]: Simulated VM can ping cloud gateway"
   delegate_to: "{{ groups.get('edge_hosts', []) | first | default(inventory_hostname) }}"
   ansible.builtin.command: >
-    ip netns exec vm-{{ item.name }} ping -c 2 -W 3 {{ item.cloud_gateway }}
+    ip netns exec vm-{{ item.name }} ping -c 2 -W 3 {{ evpn_test_workload_gateway_ips[item.name] }}
   changed_when: false
   loop: "{{ evpn_stretches }}"
   loop_control:
-    label: "vm-{{ item.name }} → {{ item.cloud_gateway }}"
+    label: "vm-{{ item.name }} → {{ evpn_test_workload_gateway_ips[item.name] }}"
 
 # The emulated AWS side also advertises 192.0.2.0/24: the appliance must receive it from each AWS peer but keep it
-# out of BGP and the kernel, and must advertise only its evpn_transport_network_cidr (AC3).
+# out of BGP and the kernel, and must advertise only its VTEP /32 (AC3).
 - name: "HEALTH [onprem-sim]: AWS underlay prefix policy"
   ansible.builtin.shell: |
     set -eu
@@ -27,7 +27,7 @@
       case "$gr" in advertised*) echo "$peer: graceful restart offered to AWS ($gr)"; exit 1;; esac
       adv=$(vt "show bgp ipv4 unicast neighbors $peer advertised-routes json" |
         python3 -c 'import json,sys; print(" ".join(sorted(json.load(sys.stdin).get("advertisedRoutes", {}))))')
-      [ "$adv" = "{{ evpn_transport_network_cidr | default('10.44.44.0/24') }}" ] || { echo "$peer: advertised [$adv]"; exit 1; }
+      [ "$adv" = "{{ evpn_bgp_ip }}/32" ] || { echo "$peer: advertised [$adv]"; exit 1; }
     done
     # Capture first, so a failing query fails the check instead of reading as an absent prefix.
     bgp=$(vt "show bgp ipv4 unicast 192.0.2.0/24 json")

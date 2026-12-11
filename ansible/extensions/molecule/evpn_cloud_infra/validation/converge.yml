@@ -102,20 +102,6 @@
         expect: different from the on-prem BGP address
         vars:
           evpn_wireguard_tunnel_ip: 10.44.44.1/24
-      - description: a tunnel network CIDR with host bits set
-        expect: canonical IPv4 network
-        vars:
-          evpn_transport_network_cidr: 10.44.44.1/24
-      - description: a cloud tunnel address outside the tunnel network CIDR
-        expect: must belong to evpn_transport_network_cidr
-        vars:
-          evpn_transport_network_cidr: 10.44.44.0/24
-          evpn_wireguard_tunnel_ip: 10.99.99.2/24
-      - description: a cloud tunnel address outside the omitted CIDR's effective default
-        expect: must belong to evpn_transport_network_cidr
-        peer_host: appliance-explicit-prefix
-        vars:
-          evpn_wireguard_tunnel_ip: 10.99.99.2/24
       - description: a WireGuard stretch without a subnet
         expect: canonical IPv4 network
         vars:
@@ -143,7 +129,7 @@
         evpn_bgp_asn: 65100
         evpn_bgp_workload_asn: 65200
 
-    - name: Accept WireGuard defaults and numeric string ASNs
+    - name: Accept explicit WireGuard interface prefixes and numeric string ASNs
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: validate
@@ -152,9 +138,9 @@
         evpn_stretches: *id001
         evpn_transport_type: wireguard
         evpn_wireguard_port: 51820
-        evpn_wireguard_tunnel_ip: 10.44.44.2/24
+        evpn_wireguard_tunnel_ip: 10.99.99.2/30
         evpn_bgp_asn: 65100
-        _evpn_cloud_infra_onprem: "{{ hostvars['appliance-asn-string'] }}"
+        _evpn_cloud_infra_onprem: "{{ hostvars['appliance-explicit-prefix'] }}"
         evpn_bgp_workload_asn: 65200
     - name: Accept externally provided IPsec transport without WireGuard-only inputs
       ansible.builtin.include_role:

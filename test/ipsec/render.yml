@@ -39,7 +39,9 @@
           - "'leftupdown=\"/bin/sh /etc/ipsec.d/ega-aws-link\"' in _ipsec"
           - "('neighbor 10.100.0.1 update-source ' ~ evpn_bgp_ip) in _frr"
           - "'neighbor 10.100.0.1 activate' not in _frr.split('address-family ipv4 unicast')[1].split('exit-address-family')[0]"
-          - "('ip prefix-list EGA-AWS-OUT seq 5 permit ' ~ evpn_transport_network_cidr) in _frr"
+          - "('ip prefix-list EGA-AWS-OUT seq 5 permit ' ~ evpn_bgp_ip ~ '/32') in _frr"
+          - "('network ' ~ evpn_bgp_ip ~ '/32') in _frr"
+          - "('ip route ' ~ evpn_bgp_ip ~ '/32 blackhole') in _frr"
           - "('leftid=' ~ evpn_aws_vpn_customer_gateway_ip) in _ipsec"
           - "'conn ega-aws-1' in _ipsec and 'conn ega-aws-2' in _ipsec"
           - _nm.interfaces | selectattr('name', 'equalto', 'ega-vtep') | map(attribute='type') | list == ['dummy']
@@ -103,8 +105,8 @@
           - "['appliance-a:eth1', 'edge-host:eth1'] in (_topology.links | map(attribute='endpoints') | list)"
           - "['appliance-b:eth1', 'edge-host:eth2'] in (_topology.links | map(attribute='endpoints') | list)"
           - _topology.nodes | dict2items | map(attribute='value.mgmt-ipv4') | unique | length == 6
-          - hostvars['appliance-a'].evpn_transport_network_cidr == '10.44.44.1/32'
-          - hostvars['appliance-b'].evpn_transport_network_cidr == '10.44.44.5/32'
+          - "'permit 10.44.44.1/32' in _tgw"
+          - "'permit 10.44.44.5/32' in _tgw"
 
     - name: Require four independent tunnels and two customer gateway ASNs
       ansible.builtin.assert:

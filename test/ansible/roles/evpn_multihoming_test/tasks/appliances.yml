@@ -80,7 +80,7 @@
 - name: Verify the live BFD session to the relay
   ansible.builtin.command: >-
     podman exec frr vtysh -c
-    "show bfd peer {{ hostvars[infra_relay_host].evpn_bgp_ip }} multihop local-address {{ evpn_bgp_ip }} json"
+    "show bfd peer {{ hostvars[groups['cloud_infra'] | first].evpn_bgp_ip }} multihop local-address {{ evpn_bgp_ip }} json"
   register: bfd_peer
   changed_when: false
   retries: 20

@@ -171,36 +171,6 @@
       {{ evpn_bgp_ip }} and {{ _evpn_onprem_appliance_relay.evpn_bgp_ip }}): they become the VTEP address and the BGP
       peer address at each end.
 
-# Argument-spec defaults describe the contract but do not populate role variables. Use the same
-# fallback as the templates, including when no evpn_transport_network_cidr was supplied.
-- name: Validate the effective tunnel network
-  vars:
-    _evpn_onprem_appliance_tunnel_cidr: "{{ evpn_transport_network_cidr | default('10.44.44.0/24') }}"
-  block:
-    - name: Require a canonical IPv4 tunnel network CIDR
-      ansible.builtin.assert:
-        that:
-          - _evpn_onprem_appliance_tunnel_cidr | ansible.utils.ipaddr('ipv4') is truthy
-          - evpn_transport_type != 'aws_vpn' or _evpn_onprem_appliance_tunnel_cidr != '0.0.0.0/0'
-          - >-
-            (_evpn_onprem_appliance_tunnel_cidr | ansible.utils.ipaddr('network/prefix'))
-            == _evpn_onprem_appliance_tunnel_cidr
-        fail_msg: >-
-          evpn_transport_network_cidr must be a canonical IPv4 network such as 10.44.44.0/24
-          (got {{ _evpn_onprem_appliance_tunnel_cidr | to_json }}).
-
-    - name: Require the tunnel addresses inside evpn_transport_network_cidr
-      ansible.builtin.assert:
-        that:
-          - (evpn_bgp_ip | ansible.utils.ipaddr(_evpn_onprem_appliance_tunnel_cidr)) is truthy
-          - >-
-            evpn_transport_type != 'wireguard' or
-            (_evpn_onprem_appliance_evpn_peer | ansible.utils.ipaddr(_evpn_onprem_appliance_tunnel_cidr)) is truthy
-        fail_msg: >-
-          evpn_bgp_ip and _evpn_onprem_appliance_relay.evpn_bgp_ip must both belong to evpn_transport_network_cidr
-          ({{ _evpn_onprem_appliance_tunnel_cidr }}): that CIDR supplies the tunnel interface address
-          and the FRR network statement.
-
 - name: Require the WireGuard port
   when: evpn_transport_type == 'wireguard'
   ansible.builtin.assert:

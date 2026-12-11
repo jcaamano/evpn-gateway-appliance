@@ -274,7 +274,6 @@ evpn_stretches:
     name: production
     subnet: 10.42.1.0/24
     onprem_gateway: 10.42.1.1
-    cloud_gateway: 10.42.1.2
 ```
 
 | Customer Provides | Ansible Derives |
@@ -303,7 +302,7 @@ graph LR
 
 ```mermaid
 graph LR
-    VX["vxlan-vni<br/>nolearning<br/>local=evpn_bgp_ip, dstport=4789"] --> Bridge["br-vni-vni<br/>gateway: cloud_gateway"]
+    VX["vxlan-vni<br/>nolearning<br/>local=evpn_bgp_ip, dstport=4789"] --> Bridge["br-vni-vni<br/>gateway: evpn_test_workload_gateway_ips"]
 ```
 
 The `nolearning` flag on VXLAN interfaces means all MAC learning is
@@ -558,7 +557,6 @@ ansible-playbook playbooks/health-check.yml    # Validate (~1 min)
     name: database
     subnet: 10.42.4.0/24
     onprem_gateway: 10.42.4.1
-    cloud_gateway: 10.42.4.2
 ```
 
 ```bash

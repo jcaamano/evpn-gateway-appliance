@@ -36,7 +36,7 @@
         expected_bfd_status: "{{ ['down', 'absent'] if appliance_outage else ['up'] }}"
       ansible.builtin.command: >-
         podman exec frr vtysh -c
-        "show bfd peer {{ failed_vtep }} multihop local-address {{ hostvars[infra_relay_host].evpn_bgp_ip }} json"
+        "show bfd peer {{ failed_vtep }} multihop local-address {{ hostvars[groups['cloud_infra'] | first].evpn_bgp_ip }} json"
       delegate_to: relay
       register: evpn_multihoming_test_failed_bfd
       changed_when: false
@@ -94,7 +94,7 @@
 
     - name: Restore the test topology's static routes after bringing the uplink back
       ansible.builtin.command: >-
-        ip route replace {{ item }} via {{ hostvars[infra_relay_host].evpn_bgp_ip }} dev {{ uplink_link }}
+        ip route replace {{ item }} via 10.44.44.2 dev {{ uplink_link }}
       delegate_to: appliance-a
       changed_when: true
       loop:

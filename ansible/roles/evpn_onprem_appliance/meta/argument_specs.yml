@@ -8,10 +8,6 @@ argument_specs:
         the VLAN trunk on a physical interface, per-stretch VXLAN interfaces
         and bridges, and FRR configured as the on-prem VTEP.
     options: &role_options
-      infra_relay_host:
-        type: str
-        required: true
-        description: Inventory hostname of the infra-VPC relay; WireGuard uses its ansible_host, IPsec EVPN uses its evpn_bgp_ip.
       evpn_aws_vpn_tunnels:
         # The automatic role validation action prints type errors without censoring no_log values.
         # Document the schema here, but check it with secret-safe assertions under no_log in tasks/ipsec.yml.
@@ -46,11 +42,6 @@ argument_specs:
       evpn_wireguard_port:
         type: int
         description: Shared WireGuard listen port.
-      evpn_transport_network_cidr:
-        type: str
-        default: 10.44.44.0/24
-        description: >-
-          Advertised transport network.
       evpn_aws_infra_vpc_cidr:
         type: str
         default: 10.100.0.0/16
@@ -59,13 +50,6 @@ argument_specs:
         type: str
         default: 10.200.0.0/16
         description: CIDR of the workload VPC; routed to the cloud over the tunnel.
-      ocp_pod_network_cidr:
-        type: str
-        default: 10.128.0.0/16
-        description: >-
-          CIDR of the OCP pod network in the workload VPC; routed to the cloud
-          over the WireGuard tunnel (unused with IPsec). Override to match your cluster (OpenShift default is
-          10.128.0.0/14).
       evpn_stretches:
         type: list
         elements: dict
@@ -92,9 +76,6 @@ argument_specs:
             type: str
             required: true
             description: Gateway IP on the on-prem bridge SVI for this stretch. Assigned as the SVI gateway on the per-stretch bridge.
-          cloud_gateway:
-            type: str
-            description: Gateway IP on the cloud workload side for this stretch. Part of the shared playbook configuration model; not used by this role.
       evpn_trunk_interface:
         type: str
         required: true

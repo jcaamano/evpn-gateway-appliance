@@ -2,9 +2,6 @@
 # Independent fixtures, not cases derived from the argument spec under test. Each omission keeps
 # all other required inputs, and each type/choice error must be rejected by argument validation.
 _contract_cases:
-  - description: missing infra_relay_host
-    omit: [infra_relay_host]
-    expect: 'missing required arguments: infra_relay_host'
   - description: missing evpn_trunk_interface
     omit: [evpn_trunk_interface]
     expect: 'missing required arguments: evpn_trunk_interface'
@@ -27,7 +24,6 @@ _contract_cases:
     vars:
       evpn_transport_type: wireguard
     expect: 'requires evpn_wireguard_port'
-    omit: [evpn_transport_network_cidr]
     action: ansible.builtin.assert
   - description: missing appliance evpn_bgp_asn
     expect: 'missing required arguments: evpn_bgp_asn'
@@ -47,7 +43,6 @@ _contract_cases:
         - name: production
           subnet: 10.42.1.0/24
           onprem_gateway: 10.42.1.1
-          cloud_gateway: 10.42.1.2
     expect: 'missing required arguments: vlan.*found in evpn_stretches'
   - description: missing evpn_stretches[].name
     vars:
@@ -55,7 +50,6 @@ _contract_cases:
         - vlan: 100
           subnet: 10.42.1.0/24
           onprem_gateway: 10.42.1.1
-          cloud_gateway: 10.42.1.2
     expect: 'missing required arguments: name.*found in evpn_stretches'
   - description: missing evpn_stretches[].subnet
     vars:
@@ -63,7 +57,6 @@ _contract_cases:
         - vlan: 100
           name: production
           onprem_gateway: 10.42.1.1
-          cloud_gateway: 10.42.1.2
     expect: 'missing required arguments: subnet.*found in evpn_stretches'
   - description: missing evpn_stretches[].onprem_gateway
     vars:
@@ -71,7 +64,6 @@ _contract_cases:
         - vlan: 100
           name: production
           subnet: 10.42.1.0/24
-          cloud_gateway: 10.42.1.2
     expect: 'missing required arguments: onprem_gateway.*found in evpn_stretches'
   - description: a dictionary instead of the stretch list
     vars:
@@ -99,12 +91,10 @@ _contract_cases:
       evpn_transport_type: wireguard
       evpn_wireguard_port: not-a-port
     expect: "'evpn_wireguard_port'.*cannot be converted to an int"
-    omit: [evpn_transport_network_cidr]
   - description: an unknown global transport type
     vars:
       evpn_transport_type: unsupported
     expect: 'value of evpn_transport_type must be one of: wireguard, aws_vpn, direct-connect, got: unsupported'
-    omit: [evpn_transport_network_cidr]
   - description: an unknown MTU mode
     vars:
       evpn_transport_mtu_mode: invalid

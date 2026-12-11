@@ -16,11 +16,6 @@ all:
           evpn_bgp_asn: 65100
     validation_peers:
       hosts:
-        relay-outside-network:
-          evpn_bgp_ip: 10.99.99.2
-          evpn_wireguard_tunnel_ip: 10.99.99.2/24
-          evpn_wireguard_endpoint_ip: 192.0.2.2
-          evpn_bgp_asn: 65100
         relay-asn-duplicate:
           evpn_bgp_ip: 10.44.44.2
           evpn_wireguard_tunnel_ip: 10.44.44.2/24

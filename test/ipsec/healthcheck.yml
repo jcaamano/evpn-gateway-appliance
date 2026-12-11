@@ -6,7 +6,8 @@
   gather_facts: false
   vars:
     evpn_transport_type: wireguard
-    evpn_stretches: [{name: production, cloud_gateway: 10.42.1.2}]
+    evpn_stretches: [{name: production}]
+    evpn_test_workload_gateway_ips: {production: 10.42.1.2}
   tasks:
     - name: Run simulated-host health checks
       ansible.builtin.include_role:

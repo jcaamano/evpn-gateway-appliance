@@ -3,8 +3,10 @@ frr defaults traditional
 hostname tgw
 log syslog informational
 !
-! Each appliance advertises its own VTEP network within the shared one.
-ip prefix-list EGA-ONPREM seq 10 permit {{ evpn_transport_network_cidr }} le 32
+! Each appliance advertises only its own VTEP /32.
+{% for h in groups['onprem'] %}
+ip prefix-list EGA-ONPREM seq {{ 10 + loop.index0 }} permit {{ hostvars[h].evpn_bgp_ip }}/32
+{% endfor %}
 ip prefix-list EGA-VPCS seq 10 permit {{ evpn_aws_infra_vpc_cidr }}
 ip prefix-list EGA-VPCS seq 20 permit {{ evpn_aws_workload_vpc_cidr }}
 ! A non-VPC prefix the appliance must refuse (TEST-NET-1).
