@@ -6,8 +6,61 @@
 - name: Side effect — tear down the on-prem appliance
   hosts: all
   gather_facts: false
+  vars_files:
+    - ../resources/deploy_vars.yml
   tasks:
+    - name: Record the trunk profile's UUID and MTU before teardown
+      ansible.builtin.command: >-
+        nmcli --get-values connection.uuid,802-3-ethernet.mtu connection show id ega-trunk-{{ trunk_interface }}
+      register: _trunk_before_teardown
+      changed_when: false
+
+    # Neither device exists, so neither saved profile appears in nmstatectl show.
+    - name: Plant saved profiles for missing NICs
+      ansible.builtin.command: >-
+        nmcli connection add type ethernet ifname {{ item.iface }} con-name {{ item.profile }}
+        autoconnect no ipv4.method disabled ipv6.method disabled
+      loop:
+        - {iface: missing0, profile: ega-trunk-missing0}
+        - {iface: missing1, profile: foreign-missing}
+      changed_when: true
+
     - name: Tear down the on-prem appliance
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_onprem_appliance
         tasks_from: teardown
+      vars:
+        tunnel: {type: ipsec, onprem_ip: 10.44.44.1}
+      loop: [first_apply, reapply]
+      loop_control:
+        loop_var: _teardown_pass
+
+    - name: Read the released trunk profile's UUID and MTU
+      ansible.builtin.command: >-
+        nmcli --get-values connection.uuid,802-3-ethernet.mtu connection show id {{ trunk_interface }}
+      register: _trunk_after_teardown
+      changed_when: false
+
+    - name: Verify repeated teardown preserves the same profile and MTU
+      ansible.builtin.assert:
+        that: _trunk_after_teardown.stdout_lines == _trunk_before_teardown.stdout_lines
+
+    - name: Verify cleanup leaves unrelated saved profiles alone
+      ansible.builtin.command: nmcli connection show id foreign-missing
+      changed_when: false
+
+    - name: Check dispatcher and saved state cleanup
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/NetworkManager/dispatcher.d/90-ega-neigh-suppress
+        - /etc/NetworkManager/dispatcher.d/90-ega-trunk-vlans
+        - /var/lib/ega
+      register: _teardown_files
+
+    - name: Verify teardown does not recreate dispatcher or state files
+      ansible.builtin.assert:
+        that: not item.stat.exists
+      loop: "{{ _teardown_files.results }}"
+      loop_control:
+        label: "{{ item.item }}"

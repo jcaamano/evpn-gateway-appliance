@@ -1,0 +1,17 @@
+---
+- name: Converge networking with an IPsec VTEP
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - ../resources/deploy_vars.yml
+  tasks:
+    - name: Apply the on-prem networking reconcile
+      ansible.builtin.include_role:
+        name: network.evpn_gateway.evpn_onprem_appliance
+        tasks_from: nm_networking
+      vars:
+        tunnel: {type: ipsec, onprem_ip: 10.44.44.1}
+
+    - name: Verify the IPsec VTEP was deployed before teardown
+      ansible.builtin.command: nmcli connection show id ega-dummy-vtep
+      changed_when: false

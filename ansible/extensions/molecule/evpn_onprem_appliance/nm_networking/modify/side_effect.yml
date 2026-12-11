@@ -17,6 +17,7 @@
         tasks_from: nm_networking
       vars:
         stretches: []
+        tunnel: {type: ipsec, onprem_ip: 10.44.44.1}
       loop: [first_apply, reapply]
       loop_control:
         loop_var: _release_pass
@@ -29,6 +30,10 @@
     - name: Verify removing the last stretch preserves the profile and MTU
       ansible.builtin.assert:
         that: _released_trunk.stdout_lines == [_trunk_before.stdout, '1450']
+
+    - name: Verify an empty-stretch deploy still keeps the IPsec VTEP
+      ansible.builtin.command: nmcli connection show id ega-dummy-vtep
+      changed_when: false
 
     - name: Restore the baseline stretches for the modification test
       ansible.builtin.include_role:

@@ -20,6 +20,16 @@
         that: "_conns.stdout_lines | select('match', '^ega-') | list | length == 0"
         fail_msg: "ega-* profiles still present: {{ _conns.stdout_lines | select('match', '^ega-') | list }}"
 
+    - name: Read IPsec VTEP policy routing rules
+      ansible.builtin.command: ip -json rule show
+      register: _rules
+      changed_when: false
+
+    - name: IPsec VTEP policy routing rules were removed
+      ansible.builtin.assert:
+        that: >-
+          _rules.stdout | from_json | selectattr('priority', 'in', [3000, 3001, 3002, 3003]) | list | length == 0
+
     - name: Query each per-stretch VLAN interface
       ansible.builtin.command: ip link show trunk.{{ item.vlan }}
       loop: "{{ stretches }}"

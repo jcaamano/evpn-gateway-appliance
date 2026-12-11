@@ -25,74 +25,12 @@
 - name: Remove AWS IPsec host configuration
   ansible.builtin.include_tasks: ipsec_absent.yml
 
-# Tear down the on-prem networking declaratively, mirroring deploy: render the template with no stretches
-# and apply it. Release the physical trunk profile so settings inherited when it
-# was adopted, such as the MTU, survive teardown.
-- name: Read the current network state
-  ansible.builtin.command: nmstatectl show
-  register: _evpn_onprem_appliance_state
-  changed_when: false
-
-- name: Find owned physical trunk profiles to release
-  ansible.builtin.set_fact:
-    _evpn_onprem_appliance_release_trunks: >-
-      {{ (_evpn_onprem_appliance_state.stdout | from_yaml).interfaces
-         | selectattr('profile-name', 'defined')
-         | selectattr('profile-name', 'match', _evpn_onprem_appliance_trunk_profile_pattern)
-         | map(attribute='name') | list }}
-
-- name: Build the list of appliance-owned interfaces to remove
-  ansible.builtin.set_fact:
-    _evpn_onprem_appliance_absent: >-
-      {{ (_evpn_onprem_appliance_state.stdout | from_yaml).interfaces
-         | selectattr('profile-name', 'defined')
-         | selectattr('profile-name', 'match', '^ega-')
-         | map(attribute='name')
-         | reject('in', _evpn_onprem_appliance_release_trunks) | list }}
-
-- name: Build the detach list for bridge ports that will remain
-  ansible.builtin.set_fact:
-    _evpn_onprem_appliance_detach: >-
-      {{ (_evpn_onprem_appliance_state.stdout | from_yaml).interfaces
-         | selectattr('controller', 'defined')
-         | selectattr('controller', 'equalto', 'trunk-br')
-         | map(attribute='name')
-         | reject('in', _evpn_onprem_appliance_release_trunks)
-         | reject('in', _evpn_onprem_appliance_absent) | list }}
-
-- name: Reconcile the on-prem network teardown
-  when: >-
-    _evpn_onprem_appliance_absent | length > 0
-    or _evpn_onprem_appliance_detach | length > 0
-    or _evpn_onprem_appliance_release_trunks | length > 0
-  block:
-    - name: Ensure the teardown state directory exists
-      ansible.builtin.file:
-        path: /var/lib/ega
-        state: directory
-        mode: "0700"
-
-    - name: Render the teardown nmstate desired state
-      ansible.builtin.template:
-        src: nmstate.yml.j2
-        dest: /var/lib/ega/nmstate-teardown.yaml
-        mode: "0600"
-      vars:
-        stretches: []
-        _evpn_onprem_appliance_teardown: true
-        _evpn_onprem_appliance_release_profiles: "{{ _evpn_onprem_appliance_release_trunks }}"
-
-    - name: Apply the teardown nmstate desired state
-      ansible.builtin.command: nmstatectl apply /var/lib/ega/nmstate-teardown.yaml
-      changed_when: true
-
-- name: Remove NetworkManager dispatchers
-  ansible.builtin.file:
-    path: "/etc/NetworkManager/dispatcher.d/{{ item }}"
-    state: absent
-  loop:
-    - 90-ega-neigh-suppress
-    - 90-ega-trunk-vlans
+# Use the normal reconcile to release trunks and remove owned profiles, including
+# saved profiles for missing NICs. Teardown also removes the IPsec VTEP and its rules.
+- name: Reconcile the on-prem networking without stretches
+  ansible.builtin.include_tasks: nm_networking.yml
+  vars:
+    _evpn_onprem_appliance_nm_teardown: true
 
 - name: Remove the saved on-prem network state
   ansible.builtin.file:

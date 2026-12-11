@@ -133,7 +133,9 @@ on the selected NIC. Changing `trunk_interface` releases the previous trunk
 if its device is still present and removes its saved profile if the device is gone.
 Release detaches the trunk, renames its profile to the interface name, and
 preserves settings such as MTU. Teardown releases the selected trunk in either
-mode. In single-appliance mode, redeploying with no stretches
+mode and uses the normal networking reconcile with no stretches. It also removes
+saved trunk profiles for missing NICs and the IPsec VTEP and its routing rules.
+In single-appliance mode, redeploying with no stretches
 also releases the trunk, and an existing bond can serve as the selected trunk.
 Multihoming requires at least one stretch.
 

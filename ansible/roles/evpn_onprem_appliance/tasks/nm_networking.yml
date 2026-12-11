@@ -10,42 +10,53 @@
 # BEFORE the apply so they fire as the interfaces come up during it: trunk-br's own VLAN
 # membership and the VXLAN neigh_suppress flag (nmstate can express neither).
 
+# Derive the empty teardown state without changing the inventory's stretches.
+- name: Select the desired networking stretches
+  ansible.builtin.set_fact:
+    _evpn_onprem_appliance_nm_stretches: >-
+      {{ [] if _evpn_onprem_appliance_nm_teardown | default(false) else stretches }}
+
 - name: Deploy neigh_suppress dispatcher
   ansible.builtin.template:
     src: nm-dispatch-neigh-suppress.j2
     dest: /etc/NetworkManager/dispatcher.d/90-ega-neigh-suppress
     mode: "0755"
+  when: _evpn_onprem_appliance_nm_stretches | length > 0
 
 - name: Deploy trunk-br self-VLAN dispatcher
   ansible.builtin.template:
     src: nm-dispatch-trunk-vlans.j2
     dest: /etc/NetworkManager/dispatcher.d/90-ega-trunk-vlans
     mode: "0755"
+  when: _evpn_onprem_appliance_nm_stretches | length > 0
 
 # ── Ownership: find ega-* profiles no longer desired ────────────
 - name: Seed the desired profile names with the trunk and bridge profiles
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: >-
-      {{ ['ega-bridge-trunk', _evpn_onprem_appliance_trunk_profile] if stretches else [] }}
+      {{ ['ega-bridge-trunk', _evpn_onprem_appliance_trunk_profile]
+         if _evpn_onprem_appliance_nm_stretches | length > 0 else [] }}
 
 - name: Add the multihoming bond profile name
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: >-
       {{ _evpn_onprem_appliance_desired_conns + [_evpn_onprem_appliance_bond_profile] }}
-  when: stretches | length > 0 and _evpn_onprem_appliance_multihoming
+  when: _evpn_onprem_appliance_nm_stretches | length > 0 and _evpn_onprem_appliance_multihoming
 
 - name: Add the IPsec VTEP profile name
   # Keep the profile name different from the interface name: nmstate omits profile-name when they match.
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: "{{ _evpn_onprem_appliance_desired_conns + ['ega-dummy-vtep'] }}"
-  when: tunnel.type | default('wireguard') == 'ipsec'
+  when:
+    - tunnel.type | default('wireguard') == 'ipsec'
+    - not (_evpn_onprem_appliance_nm_teardown | default(false))
 
 - name: Add the per-stretch profile names
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_desired_conns: >-
       {{ _evpn_onprem_appliance_desired_conns +
          ['ega-vxlan-' ~ (10000 + item.vlan), 'ega-vlan-' ~ item.vlan] }}
-  loop: "{{ stretches }}"
+  loop: "{{ _evpn_onprem_appliance_nm_stretches }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -61,7 +72,7 @@
       {{ (_evpn_onprem_appliance_state.stdout | from_yaml).interfaces
          | selectattr('profile-name', 'defined')
          | selectattr('profile-name', 'match', _evpn_onprem_appliance_trunk_profile_pattern)
-         | rejectattr('name', 'in', [trunk_interface] if stretches else [])
+         | rejectattr('name', 'in', [trunk_interface] if _evpn_onprem_appliance_nm_stretches | length > 0 else [])
          | map(attribute='name') | list }}
 
 - name: Build the absent interface list (our profiles no longer desired)
@@ -74,42 +85,50 @@
          | map(attribute='name')
          | reject('in', _evpn_onprem_appliance_release_trunks) | list }}
 
-# Explicitly detach a previous trunk only if the desired state will not reattach
-# it as the bridge's trunk port or as a bond member.
+# Detach surviving foreign ports unless the desired state will reattach them.
 - name: Build the detach list (stale interfaces enslaved to trunk-br)
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_detach: >-
       {{ (_evpn_onprem_appliance_state.stdout | from_yaml).interfaces
          | selectattr('controller', 'defined')
          | selectattr('controller', 'equalto', 'trunk-br')
-         | rejectattr('type', 'equalto', 'vxlan')
+         | rejectattr('type', 'in', ['vxlan'] if _evpn_onprem_appliance_nm_stretches | length > 0 else [])
          | map(attribute='name')
          | reject('in', _evpn_onprem_appliance_absent)
          | reject('in', _evpn_onprem_appliance_release_trunks)
-         | reject('equalto', _evpn_onprem_appliance_trunk_port)
-         | reject('equalto', trunk_interface if stretches else '') | list }}
+         | reject('equalto', _evpn_onprem_appliance_trunk_port if _evpn_onprem_appliance_nm_stretches | length > 0 else '')
+         | reject('equalto', trunk_interface if _evpn_onprem_appliance_nm_stretches | length > 0 else '') | list }}
 
 # ── Render + apply ──────────────────────────────────────────────
-- name: Ensure the state directory exists
-  ansible.builtin.file:
-    path: /var/lib/ega
-    state: directory
-    mode: "0700"
+# An already-empty network needs no apply or state files on repeated teardown.
+- name: Reconcile the on-prem network
+  when: >-
+    _evpn_onprem_appliance_desired_conns | length > 0
+    or _evpn_onprem_appliance_absent | length > 0
+    or _evpn_onprem_appliance_detach | length > 0
+    or _evpn_onprem_appliance_release_trunks | length > 0
+  block:
+    - name: Ensure the state directory exists
+      ansible.builtin.file:
+        path: /var/lib/ega
+        state: directory
+        mode: "0700"
 
-# Kept (persistent) as the record of the last-applied desired state, for audit/debugging.
-- name: Render the nmstate desired state
-  ansible.builtin.template:
-    src: nmstate.yml.j2
-    dest: /var/lib/ega/nmstate.yaml
-    mode: "0600"
-  vars:
-    _evpn_onprem_appliance_release_profiles: "{{ _evpn_onprem_appliance_release_trunks }}"
+    # Kept (persistent) as the record of the last-applied desired state, for audit/debugging.
+    - name: Render the nmstate desired state
+      ansible.builtin.template:
+        src: nmstate.yml.j2
+        dest: /var/lib/ega/nmstate.yaml
+        mode: "0600"
+      vars:
+        stretches: "{{ _evpn_onprem_appliance_nm_stretches }}"
+        _evpn_onprem_appliance_release_profiles: "{{ _evpn_onprem_appliance_release_trunks }}"
 
-- name: Apply the nmstate desired state
-  ansible.builtin.command: nmstatectl apply /var/lib/ega/nmstate.yaml
-  changed_when: true
+    - name: Apply the nmstate desired state
+      ansible.builtin.command: nmstatectl apply /var/lib/ega/nmstate.yaml
+      changed_when: true
 
-# A disconnected NIC can leave a saved profile that nmstatectl show cannot see.
+# A removed NIC can leave a saved profile that nmstatectl show cannot see.
 - name: Read saved NetworkManager profiles after reconciliation
   ansible.builtin.command: nmcli --escape no --get-values UUID,NAME connection show
   register: _evpn_onprem_appliance_saved_conns
@@ -137,4 +156,13 @@
 - name: Reconcile trunk-br self VLAN membership
   ansible.builtin.command: /etc/NetworkManager/dispatcher.d/90-ega-trunk-vlans trunk-br up
   changed_when: true
-  when: stretches | length > 0
+  when: _evpn_onprem_appliance_nm_stretches | length > 0
+
+- name: Remove NetworkManager dispatchers without stretches
+  ansible.builtin.file:
+    path: "/etc/NetworkManager/dispatcher.d/{{ item }}"
+    state: absent
+  loop:
+    - 90-ega-neigh-suppress
+    - 90-ega-trunk-vlans
+  when: _evpn_onprem_appliance_nm_stretches | length == 0
