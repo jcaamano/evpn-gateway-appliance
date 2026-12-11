@@ -22,21 +22,21 @@
           - _net | ansible.utils.ipv4('network/prefix') == _net
           - _shared_net | ansible.utils.ipv4('network/prefix') == _shared_net
           - _shared_net != '0.0.0.0/0'
-          - _tunnel.onprem_ip | ansible.utils.ipv4('address') == _tunnel.onprem_ip
-          - _tunnel.onprem_ip | ansible.utils.ipv4(_net) == _tunnel.onprem_ip
-          - _tunnel.onprem_ip | ansible.utils.ipv4(_shared_net) == _tunnel.onprem_ip
+          - _bgp_ip | ansible.utils.ipv4('address') == _bgp_ip
+          - _bgp_ip | ansible.utils.ipv4(_net) == _bgp_ip
+          - _bgp_ip | ansible.utils.ipv4(_shared_net) == _bgp_ip
           - _shared_net | ansible.utils.network_in_network(_net)
         fail_msg: >-
-          {{ item }}: set tunnel.onprem_ip to an address inside its own network and the shared provisioning tunnel.network_cidr
+          {{ item }}: set evpn_bgp_ip to an address inside its own network and the shared provisioning evpn_transport_network_cidr
           which must not be the default route, with its entire advertised network inside the shared provisioning network
-          (got {{ _tunnel.onprem_ip }} in {{ _net }}, provisioning {{ _shared_net }}).
+          (got {{ _bgp_ip }} in {{ _net }}, provisioning {{ _shared_net }}).
       vars:
-        _tunnel: "{{ hostvars[item].tunnel }}"
-        _shared_net: "{{ (hostvars['localhost'].tunnel | default(tunnel)).network_cidr | default('10.44.44.0/24') }}"
-        _net: "{{ _tunnel.network_cidr | default('10.44.44.0/24') }}"
+        _bgp_ip: "{{ hostvars[item].evpn_bgp_ip }}"
+        _shared_net: "{{ hostvars['localhost'].evpn_transport_network_cidr | default(evpn_transport_network_cidr | default('10.44.44.0/24')) }}"
+        _net: "{{ hostvars[item].evpn_transport_network_cidr | default('10.44.44.0/24') }}"
       loop: "{{ groups.get('onprem', []) }}"
       run_once: true
-      when: hostvars[item].tunnel.type == 'aws_vpn'
+      when: hostvars[item].evpn_transport_type == 'aws_vpn'
 
     - name: Require disjoint VTEP networks across IPsec appliances
       ansible.builtin.assert:
@@ -45,14 +45,14 @@
           - not (_second_net | ansible.utils.network_in_network(_first_net))
         fail_msg: "IPsec appliances {{ item.0 }} and {{ item.1 }} require disjoint VTEP networks ({{ _first_net }}, {{ _second_net }})."
       vars:
-        _first_net: "{{ hostvars[item.0].tunnel.network_cidr | default('10.44.44.0/24') }}"
-        _second_net: "{{ hostvars[item.1].tunnel.network_cidr | default('10.44.44.0/24') }}"
+        _first_net: "{{ hostvars[item.0].evpn_transport_network_cidr | default('10.44.44.0/24') }}"
+        _second_net: "{{ hostvars[item.1].evpn_transport_network_cidr | default('10.44.44.0/24') }}"
       loop: "{{ groups.get('onprem', []) | product(groups.get('onprem', [])) | list }}"
       run_once: true
       when:
         - item.0 < item.1
-        - hostvars[item.0].tunnel.type == 'aws_vpn'
-        - hostvars[item.1].tunnel.type == 'aws_vpn'
+        - hostvars[item.0].evpn_transport_type == 'aws_vpn'
+        - hostvars[item.1].evpn_transport_type == 'aws_vpn'
 
 - name: Check and load the IPsec handoff
   hosts: onprem
@@ -65,8 +65,12 @@
       run_once: true
       become: false
       when:
-        - tunnel.type == 'aws_vpn'
-        - ansible_play_hosts | map('extract', hostvars) | selectattr('evpn_onprem_appliance_ipsec', 'undefined') | list | length > 0
+        - evpn_transport_type == 'aws_vpn'
+        - >-
+          (ansible_play_hosts | map('extract', hostvars, 'evpn_aws_vpn_tunnels') | flatten
+           | selectattr('outside_ip', 'undefined') | list | length > 0) or
+          (ansible_play_hosts | map('extract', hostvars, 'evpn_aws_vpn_tunnels') | flatten
+           | selectattr('secret_preshared_key', 'undefined') | list | length > 0)
       block:
         - name: Require the control-node credential context for VPN handoff
           ansible.builtin.assert:
@@ -82,10 +86,19 @@
     # The handoff: each appliance's tunnel outside IPs, inside /30s, ASNs and AWS-generated keys.
     - name: Pass each appliance its AWS VPN handoff in memory
       ansible.builtin.set_fact:
-        evpn_onprem_appliance_ipsec: "{{ evpn_aws_infra_vpn[evpn_aws_vpn_customer_gateway_ip] }}"
+        evpn_aws_vpn_tunnels: >-
+          {%- set tunnels = [] -%}
+          {%- for t in evpn_aws_vpn_tunnels -%}
+          {%- set fetched = evpn_aws_infra_vpn[evpn_aws_vpn_customer_gateway_ip].tunnels
+                | selectattr('inside_cidr', 'equalto', t.inside_cidr) | first -%}
+          {%- set _ = tunnels.append(fetched | combine(t)) -%}
+          {%- endfor -%}
+          {{ tunnels }}
       when:
-        - tunnel.type == 'aws_vpn'
-        - evpn_onprem_appliance_ipsec is not defined
+        - evpn_transport_type == 'aws_vpn'
+        - >-
+          (evpn_aws_vpn_tunnels | selectattr('outside_ip', 'undefined') | list | length > 0) or
+          (evpn_aws_vpn_tunnels | selectattr('secret_preshared_key', 'undefined') | list | length > 0)
       no_log: true
 
 - name: Deploy cloud infra (EVPN relay + WireGuard)

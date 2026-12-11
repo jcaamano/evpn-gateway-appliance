@@ -2,14 +2,6 @@
 # Common values for the emulated multihoming fabric. Per-appliance underlay
 # addresses and ASNs remain in hosts.yml because they are intentionally unique.
 infra_relay_host: relay
-bgp:
-  onprem_asn: 65044
-  infra_asn: 65100
-  workload_asn: 65200
-
-monitoring:
-  frr_exporter: false
-  node_exporter: false
 evpn_stretches:
   - vlan: 100
     name: production
@@ -26,3 +18,7 @@ evpn_stretches:
     subnet: 10.42.3.0/24
     onprem_gateway: 10.42.3.1
     cloud_gateway: 10.42.3.2
+
+evpn_transport_type: direct-connect
+
+evpn_bgp_workload_asn: 65200

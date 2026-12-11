@@ -7,22 +7,23 @@ security groups, and (via `tasks/teardown.yml`) tears it all down again.
 See [`meta/argument_specs.yml`](meta/argument_specs.yml) for the full input
 schema.
 
-## AWS Site-to-Site VPN (`tunnel.type: aws_vpn`)
+## AWS Site-to-Site VPN (`evpn_transport_type: aws_vpn`)
 
 Two appliances form one Ethernet Segment pair with distinct VTEP addresses and customer
-gateway ASNs (`bgp.onprem_asn`), a shared LACP edge and shared anycast stretch gateways.
-Advertise distinct per-appliance VTEP networks within the shared `tunnel.network_cidr`;
+gateway ASNs (`evpn_bgp_asn`), a shared LACP edge and shared anycast stretch gateways.
+Advertise distinct per-appliance VTEP networks within the shared `evpn_transport_network_cidr`;
 the workload imports both appliance ASNs. Real AWS multihoming forwarding remains unqualified.
 Creates, per on-premises appliance, a customer gateway and a dynamic-routing VPN connection with two
 tunnels on the role's Transit Gateway (TGW). AWS terminates IPsec; the EC2
 routers receive no UDP 500/4500 rules. WireGuard ingress and the routes through
 the infra EC2 instance apply only to WireGuard.
 
-| Input (host variables override per appliance) | Default | Contract for `ipsec` |
+| Input (host variables override per appliance) | Default | Contract for `aws_vpn` |
 | --- | --- | --- |
 | `evpn_aws_vpn_customer_gateway_ip` | Empty | Required on-premises static public IPv4 address; validated before any AWS resource is created. |
-| `bgp.onprem_asn` | (required for `ipsec`) | Customer gateway BGP ASN. Keep it distinct from the TGW's default Amazon-side ASN (`64512`) and any VPC Route Server ASN reachable through the TGW, or BGP drops the routes as AS-path loops; preflight also rejects AWS's reserved 7224, 9059, 10124 and 17943. |
-| `evpn_aws_infra_vpn_tunnel_inside_cidrs` | `[169.254.10.0/30, 169.254.11.0/30]` | Exactly two distinct canonical /30 networks in `169.254.0.0/16`, excluding AWS reserved ranges. |
+| `evpn_bgp_asn` | Required | Customer gateway BGP ASN. Keep it distinct from the TGW ASN and any VPC Route Server ASN reachable through the TGW, or BGP drops the routes as AS-path loops; preflight also rejects AWS's reserved 7224, 9059, 10124 and 17943. |
+| `evpn_aws_vpn_bgp_asn` (under `onprem`) | Required for configuration | Shared TGW Amazon-side ASN; provisioning retains AWS's default (`64512`). |
+| `evpn_aws_vpn_tunnels[].inside_cidr` | `[169.254.10.0/30, 169.254.11.0/30]` | Exactly two distinct canonical /30 networks in `169.254.0.0/16`, excluding AWS reserved ranges. Each host supplies its complete list. |
 
 AWS generates both PSKs (32 alphanumeric characters by default). Keys are handled with `no_log`, kept in memory, and never
 written to files by the role.
@@ -35,7 +36,7 @@ Both tunnels pin the IKEv2 AES256-GCM-16/SHA2-256/DH14 profile and the lifetimes
 Each host in `onprem` (or, without that group, the role values) gets its own customer gateway and
 VPN connection, tagged `Project: <project>` and `Name: <project>-cgw-<ip>` or `<project>-vpn-<ip>`, where
 `<ip>` is its customer gateway IP. Host variables override the
-`evpn_aws_vpn_customer_gateway_ip` and `_tunnel_inside_cidrs` role values; preflight requires distinct
+`evpn_aws_vpn_customer_gateway_ip` and `evpn_aws_vpn_tunnels` role values; preflight requires distinct
 customer gateway IPs and inside networks across appliances (AWS requires inside networks unique per TGW). Each customer gateway uses a project-specific device name to prevent AWS deduplicating gateways across
 projects with the same IP and ASN ([CLI behavior](https://docs.aws.amazon.com/cli/latest/reference/ec2/create-customer-gateway.html)).
 Rerunning IPsec provisioning with any project VPN present fails at preflight before anything is created.
@@ -44,7 +45,7 @@ a new provisioning run: deploy fails when the project's VPNs don't match the app
 
 The fresh TGW's defaults associate and propagate the VPN attachments to its default route table.
 Both VPC route tables send
-`tunnel.network_cidr` (default `10.44.44.0/24`) through the TGW. Each on-premises
+`evpn_transport_network_cidr` (default `10.44.44.0/24`) through the TGW. Each on-premises
 appliance advertises its own network within it over BGP; `available` means AWS
 provisioning completed, not that IKE/BGP sessions are up.
 
@@ -60,13 +61,12 @@ before building the handoff.
 This entry point creates no AWS resources; set `evpn_aws_region`,
 `evpn_aws_project_name` and each appliance's customer gateway IP and ASN to the
 provisioned values, and run it on localhost with `connection: local` and `become: false`. The
-`deploy.yml` playbook reads this handoff only for `ipsec` appliances without
-an inventory-supplied `evpn_onprem_appliance_ipsec`. It passes each appliance its
-entry of the secret `evpn_aws_infra_vpn` fact (keyed by customer gateway IP; each entry follows the
-`evpn_onprem_appliance_ipsec` schema in [`evpn_onprem_appliance`'s argument
-spec](../evpn_onprem_appliance/meta/argument_specs.yml)) in memory with `no_log`; the
-handoff is never written to inventory or another controller file. Never debug
-or cache either secret dictionary.
+`deploy.yml` playbook reads this handoff only when an `aws_vpn` appliance's
+`evpn_aws_vpn_tunnels` records lack endpoints or keys. It matches tunnels by `inside_cidr` and fills `outside_ip` and
+`secret_preshared_key` without replacing explicitly supplied fields. Complete Ansible Vault records
+skip AWS lookup. The secret `evpn_aws_infra_vpn` fact remains keyed by customer gateway IP;
+each entry contains `customer_gateway_ip` and `tunnels`. The handoff is kept in memory with `no_log`,
+never written to inventory or another controller file. Never debug or cache it.
 
 ## Read-only VPN status (`tasks_from: vpn_status`)
 
@@ -75,7 +75,7 @@ endpoints `UP` across N appliances. It retries for up to
 five minutes, then fails with the tunnel states. Module results containing tunnel options and customer gateway
 configuration are protected with `no_log`; checks print only per-tunnel states.
 
-For the health integration (`evpn_health_check` checks AWS telemetry by default for `ipsec`), see [`evpn_health_check`](../evpn_health_check/README.md).
+For the health integration (`evpn_health_check` checks AWS telemetry by default for `aws_vpn`), see [`evpn_health_check`](../evpn_health_check/README.md).
 
 ## Permissions
 
@@ -100,8 +100,8 @@ never in CI.
 
 ## Inputs and returned facts
 
-Role-owned inputs and the returned `evpn_aws_infra_{infra,workload}_{public,private}_ip` facts
-carry the `evpn_aws_infra_` prefix; shared settings such as `tunnel` do not.
+Inputs use the shared `evpn_aws_` and `evpn_transport_` names. Returned
+`evpn_aws_infra_{infra,workload}_{public,private}_ip` facts retain their role prefix.
 
 ## Known limitations (tracked, not fixed by this role)
 

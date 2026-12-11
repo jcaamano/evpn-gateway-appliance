@@ -12,9 +12,9 @@
   vars:
     _evpn_onprem_appliance_ipsec_peers: >-
       {%- set peers = [] -%}
-      {%- for t in evpn_onprem_appliance_ipsec.tunnels -%}
+      {%- for t in evpn_aws_vpn_tunnels -%}
       {%- set _ = peers.append({'aws_inside_ip': t.inside_cidr | ansible.utils.ipmath(1),
-                               'cgw_inside_ip': t.inside_cidr | ansible.utils.ipmath(2), 'aws_bgp_asn': t.aws_bgp_asn}) -%}
+                               'cgw_inside_ip': t.inside_cidr | ansible.utils.ipmath(2), 'aws_bgp_asn': evpn_aws_vpn_bgp_asn}) -%}
       {%- endfor -%}
       {{ peers }}
     _frr: "{{ lookup('ansible.builtin.template', '../../ansible/roles/evpn_onprem_appliance/templates/frr-onprem-appliance.conf.j2') }}"
@@ -31,16 +31,16 @@
         that:
           - groups.onprem | length == 2
           - _evpn_onprem_appliance_uplinks == ['ipsec1', 'ipsec2']
-          - "'cloud_ip' not in tunnel"
+          - evpn_wireguard_tunnel_ip is undefined
           - "'interface trunk-bond1\n evpn mh es-id 1\n evpn mh es-sys-mac 02:65:67:61:00:01' in _frr"
           - "'interface ipsec1\n evpn mh uplink' in _frr"
           - "'interface ipsec2\n evpn mh uplink' in _frr"
           - _frr | regex_findall('evpn mh uplink') | length == 2
           - "'leftupdown=\"/bin/sh /etc/ipsec.d/ega-aws-link\"' in _ipsec"
-          - "('neighbor 10.100.0.1 update-source ' ~ tunnel.onprem_ip) in _frr"
+          - "('neighbor 10.100.0.1 update-source ' ~ evpn_bgp_ip) in _frr"
           - "'neighbor 10.100.0.1 activate' not in _frr.split('address-family ipv4 unicast')[1].split('exit-address-family')[0]"
-          - "('ip prefix-list EGA-AWS-OUT seq 5 permit ' ~ tunnel.network_cidr) in _frr"
-          - "('leftid=' ~ evpn_onprem_appliance_ipsec.customer_gateway_ip) in _ipsec"
+          - "('ip prefix-list EGA-AWS-OUT seq 5 permit ' ~ evpn_transport_network_cidr) in _frr"
+          - "('leftid=' ~ evpn_aws_vpn_customer_gateway_ip) in _ipsec"
           - "'conn ega-aws-1' in _ipsec and 'conn ega-aws-2' in _ipsec"
           - _nm.interfaces | selectattr('name', 'equalto', 'ega-vtep') | map(attribute='type') | list == ['dummy']
           - _nm.interfaces | selectattr('name', 'equalto', 'trunk-bond1') | map(attribute='type') | list == ['bond']
@@ -50,10 +50,10 @@
     - name: Require both underlay sessions with this appliance's customer gateway ASN
       ansible.builtin.assert:
         that:
-          - item.cgw_bgp_asn == bgp.onprem_asn
+          - "('router bgp ' ~ evpn_bgp_asn) in _frr"
           - "('neighbor ' ~ (item.inside_cidr | ansible.utils.ipmath(1)) ~ ' remote-as 64512') in _frr"
           - "('right=' ~ item.outside_ip) in _ipsec"
-      loop: "{{ evpn_onprem_appliance_ipsec.tunnels }}"
+      loop: "{{ evpn_aws_vpn_tunnels }}"
       loop_control:
         label: "{{ item.inside_cidr }}"
       no_log: true
@@ -73,16 +73,25 @@
         _workload: "{{ lookup('ansible.builtin.template', '../../test/ansible/roles/evpn_cloud_workload/templates/frr-workload-vtep.conf.j2') }}"
       ansible.builtin.assert:
         that:
-          - "('neighbor ' ~ hostvars[item].tunnel.onprem_ip ~ ' remote-as ' ~ hostvars[item].bgp.onprem_asn) in _relay"
-          - "('neighbor ' ~ hostvars[item].tunnel.onprem_ip ~ ' attribute-unchanged next-hop') in _relay"
-          - "('route-target import ' ~ hostvars[item].bgp.onprem_asn ~ ':10100') in _workload"
+          - "('neighbor ' ~ hostvars[item].evpn_bgp_ip ~ ' remote-as ' ~ hostvars[item].evpn_bgp_asn) in _relay"
+          - "('neighbor ' ~ hostvars[item].evpn_bgp_ip ~ ' attribute-unchanged next-hop') in _relay"
+          - "('route-target import ' ~ hostvars[item].evpn_bgp_asn ~ ':10100') in _workload"
       loop: "{{ groups.onprem }}"
 
 - name: Render the four-tunnel AWS endpoint
   hosts: localhost
   gather_facts: false
   vars:
-    evpn_aws_vpn_sim_vpns: "{{ groups.onprem | map('extract', hostvars, 'evpn_onprem_appliance_ipsec') | list }}"
+    evpn_aws_vpn_sim_vpns: >-
+      {%- set vpns = [] -%}
+      {%- for hv in groups['onprem'] | map('extract', hostvars) -%}
+      {%- set tunnels = [] -%}
+      {%- for t in hv.evpn_aws_vpn_tunnels -%}
+      {%- set _ = tunnels.append(t | combine({'aws_bgp_asn': hv.evpn_aws_vpn_bgp_asn, 'cgw_bgp_asn': hv.evpn_bgp_asn})) -%}
+      {%- endfor -%}
+      {%- set _ = vpns.append({'customer_gateway_ip': hv.evpn_aws_vpn_customer_gateway_ip, 'tunnels': tunnels}) -%}
+      {%- endfor -%}
+      {{ vpns }}
     _responder: "{{ lookup('ansible.builtin.template', '../../test/ansible/roles/evpn_aws_vpn_sim/templates/ipsec.conf.j2') }}"
     _tgw: "{{ lookup('ansible.builtin.template', '../../test/ansible/roles/evpn_aws_vpn_sim/templates/frr.conf.j2') }}"
   tasks:
@@ -94,8 +103,8 @@
           - "['appliance-a:eth1', 'edge-host:eth1'] in (_topology.links | map(attribute='endpoints') | list)"
           - "['appliance-b:eth1', 'edge-host:eth2'] in (_topology.links | map(attribute='endpoints') | list)"
           - _topology.nodes | dict2items | map(attribute='value.mgmt-ipv4') | unique | length == 6
-          - hostvars['appliance-a'].tunnel.network_cidr == '10.44.44.1/32'
-          - hostvars['appliance-b'].tunnel.network_cidr == '10.44.44.5/32'
+          - hostvars['appliance-a'].evpn_transport_network_cidr == '10.44.44.1/32'
+          - hostvars['appliance-b'].evpn_transport_network_cidr == '10.44.44.5/32'
 
     - name: Require four independent tunnels and two customer gateway ASNs
       ansible.builtin.assert:

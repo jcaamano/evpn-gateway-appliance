@@ -7,7 +7,7 @@ hostname {{ inventory_hostname }}
 log stdout informational
 no ipv6 forwarding
 !
-router bgp {{ bgp.infra_asn }}
+router bgp {{ evpn_bgp_asn }}
  bgp router-id {{ evpn_bgp_ip }}
  bgp log-neighbor-changes
  bgp graceful-restart
@@ -15,7 +15,7 @@ router bgp {{ bgp.infra_asn }}
  no bgp default ipv4-unicast
  !
 {% for host in groups['cloud_workload'] %}
- neighbor {{ hostvars[host].evpn_bgp_ip }} remote-as {{ bgp.workload_asn }}
+ neighbor {{ hostvars[host].evpn_bgp_ip }} remote-as {{ evpn_bgp_workload_asn }}
  neighbor {{ hostvars[host].evpn_bgp_ip }} description {{ host }}
  neighbor {{ hostvars[host].evpn_bgp_ip }} ebgp-multihop 4
 {% endfor %}
@@ -23,7 +23,7 @@ router bgp {{ bgp.infra_asn }}
 {% for peer in _evpn_cloud_infra_onprem_peers %}
  neighbor {{ peer.ip }} remote-as {{ peer.asn }}
  neighbor {{ peer.ip }} description {{ peer.name }}
-{% if tunnel.type == 'aws_vpn' %}
+{% if evpn_transport_type in ['aws_vpn', 'direct-connect'] %}
  neighbor {{ peer.ip }} ebgp-multihop 4
 {% endif %}
 {% if peer.bfd %}
@@ -37,7 +37,7 @@ router bgp {{ bgp.infra_asn }}
   neighbor {{ hostvars[host].evpn_bgp_ip }} activate
   neighbor {{ hostvars[host].evpn_bgp_ip }} soft-reconfiguration inbound
 {% endfor %}
-{% if tunnel.type != 'aws_vpn' %}
+{% if evpn_transport_type != 'aws_vpn' %}
 {% for peer in _evpn_cloud_infra_onprem_peers %}
   neighbor {{ peer.ip }} activate
   neighbor {{ peer.ip }} soft-reconfiguration inbound
@@ -49,12 +49,12 @@ router bgp {{ bgp.infra_asn }}
 {% for host in groups['cloud_workload'] %}
   neighbor {{ hostvars[host].evpn_bgp_ip }} activate
   neighbor {{ hostvars[host].evpn_bgp_ip }} attribute-unchanged next-hop
-  neighbor {{ hostvars[host].evpn_bgp_ip }} maximum-prefix {{ bgp.max_prefix | default(1000) }}
+  neighbor {{ hostvars[host].evpn_bgp_ip }} maximum-prefix {{ evpn_bgp_max_prefix | default(1000) }}
 {% endfor %}
 {% for peer in _evpn_cloud_infra_onprem_peers %}
   neighbor {{ peer.ip }} activate
   neighbor {{ peer.ip }} attribute-unchanged next-hop
-  neighbor {{ peer.ip }} maximum-prefix {{ bgp.max_prefix | default(1000) }}
+  neighbor {{ peer.ip }} maximum-prefix {{ evpn_bgp_max_prefix | default(1000) }}
 {% endfor %}
  exit-address-family
 exit

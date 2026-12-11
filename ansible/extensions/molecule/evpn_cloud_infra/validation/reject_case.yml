@@ -7,17 +7,22 @@
         name: network.evpn_gateway.evpn_cloud_infra
         tasks_from: "{{ _entry_point }}"
       vars:
-        evpn_bgp_ip: "{{ _case.vars.evpn_bgp_ip | default(_valid.evpn_bgp_ip) }}"
-        tunnel: "{{ _case.vars.tunnel | default(_valid.tunnel) }}"
-        bgp: "{{ _case.vars.bgp | default(_valid.bgp) }}"
-        evpn_stretches: "{{ _case.vars.evpn_stretches | default(_valid.evpn_stretches) }}"
-
+        evpn_bgp_ip: '{{ _case.vars.evpn_bgp_ip | default(_valid.evpn_bgp_ip) }}'
+        evpn_stretches: '{{ _case.vars.evpn_stretches | default(_valid.evpn_stretches) }}'
+        evpn_transport_type: '{{ _case.vars.evpn_transport_type | default(_valid.evpn_transport_type) }}'
+        evpn_wireguard_port: '{{ _case.vars.evpn_wireguard_port | default(51820) }}'
+        evpn_bgp_asn: '{{ _case.vars.evpn_bgp_asn | default(_valid.evpn_bgp_asn) }}'
+        evpn_wireguard_tunnel_ip: '{{ _case.vars.evpn_wireguard_tunnel_ip | default(_valid.evpn_wireguard_tunnel_ip) }}'
+        _evpn_cloud_infra_onprem: "{{ hostvars[_case.peer_host | default('inventory-appliance')] }}"
+        evpn_bgp_workload_asn: '{{ _case.vars.evpn_bgp_workload_asn | default(_valid.evpn_bgp_workload_asn) }}'
+        evpn_transport_network_cidr: "{{ _case.vars.evpn_transport_network_cidr | default('10.44.44.0/24') }}"
+        evpn_bgp_max_prefix: '{{ _case.vars.evpn_bgp_max_prefix | default(1000) }}'
     - name: "Fail when the role accepted {{ _case.description }}"
       ansible.builtin.fail:
         msg: "The relay role accepted {{ _case.description }} instead of failing before any host change."
   rescue:
-    # A failed looped assertion reports "One or more items failed" and keeps each item's message under
-    # results, so collect both shapes before matching the documented message.
+  # A failed looped assertion reports "One or more items failed" and keeps each item's message under
+  # results, so collect both shapes before matching the documented message.
     - name: Collect the failure messages
       ansible.builtin.set_fact:
         _evpn_validation_messages: >-

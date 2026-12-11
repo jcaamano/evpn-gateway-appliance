@@ -5,16 +5,11 @@ argument_specs:
     description:
       - Masks or unmasks the appliance image's frr-metrics.service and node-exporter.service.
     options:
-      monitoring:
-        type: dict
-        default: {}
-        description: Which exporters run; both run when it or a key is unset.
-        options:
-          frr_exporter:
-            type: bool
-            default: true
-            description: Run frr-metrics.service; false stops and masks it.
-          node_exporter:
-            type: bool
-            default: true
-            description: Run node-exporter.service; false stops and masks it.
+      evpn_monitoring_frr_exporter:
+        type: bool
+        default: true
+        description: Run frr-metrics.service; false stops and masks it.
+      evpn_monitoring_node_exporter:
+        type: bool
+        default: true
+        description: Run node-exporter.service; false stops and masks it.

@@ -4,12 +4,13 @@
 # VTEPs. Each appliance contributes one link to that ESI-LAG through its
 # single-member bond. A separate relay carries the EVPN control plane, which
 # is required to exercise Type-1/Type-4 Ethernet-Segment state.
+# The TGW routes between separate appliance uplinks, the relay's infra VPC,
+# and the workload VPC; there is no direct appliance-to-relay link.
 name: ega-multihoming
 
 mgmt:
   network: clab
   ipv4-subnet: 172.20.20.0/24
-
 topology:
   defaults:
     kind: linux
@@ -28,21 +29,39 @@ topology:
         # Match the package-manager fact of a booted bootc appliance.
         - touch /run/ostree-booted
         - timeout 20 bash -c 'until nmcli dev set eth2 managed no; do sleep 1; done'
-        - bash -ec 'ip addr replace 10.44.44.1/30 dev eth2; ip link set eth2 up; ip route replace 10.200.0.0/24 via 10.44.44.2 dev eth2; ip route replace 10.44.44.4/30 via 10.44.44.2 dev eth2'
+        - bash -ec 'ip addr replace 10.44.44.1/30 dev eth2; ip link set eth2 up; ip route replace 10.44.44.4/30 via 10.44.44.2; ip route replace 10.100.0.0/24 via 10.44.44.2; ip route replace 10.200.0.0/24 via 10.44.44.2'
     appliance-b:
       mgmt-ipv4: 172.20.20.22
       exec:
         # Match the package-manager fact of a booted bootc appliance.
         - touch /run/ostree-booted
         - timeout 20 bash -c 'until nmcli dev set eth2 managed no; do sleep 1; done'
-        - bash -ec 'ip addr replace 10.44.44.5/30 dev eth2; ip link set eth2 up; ip route replace 10.200.0.0/24 via 10.44.44.6 dev eth2; ip route replace 10.44.44.0/30 via 10.44.44.6 dev eth2'
+        - bash -ec 'ip addr replace 10.44.44.5/30 dev eth2; ip link set eth2 up; ip route replace 10.44.44.0/30 via 10.44.44.6; ip route replace 10.100.0.0/24 via 10.44.44.6; ip route replace 10.200.0.0/24 via 10.44.44.6'
     relay:
       mgmt-ipv4: 172.20.20.23
+      binds:
+        - ./nm-unmanaged-data.conf:/etc/NetworkManager/conf.d/99-ega-unmanaged-data.conf:ro
       exec:
         # Match the package-manager fact of a booted bootc appliance.
         - touch /run/ostree-booted
-        - timeout 20 bash -c 'until nmcli general status >/dev/null 2>&1; do sleep 1; done'
-        - bash -ec 'sysctl -w net.ipv4.ip_forward=1; for i in eth1 eth2 eth3; do nmcli dev set "$i" managed no; ip link set "$i" up; done; ip addr replace 10.44.44.2/30 dev eth1; ip addr replace 10.44.44.6/30 dev eth2; ip addr replace 10.200.0.2/24 dev eth3'
+        - ip addr replace 10.100.0.1/24 dev eth1
+        - ip link set eth1 up
+        - ip route replace 10.44.44.0/24 via 10.100.0.2
+        - ip route replace 10.200.0.0/24 via 10.100.0.2
+    tgw:
+      mgmt-ipv4: 172.20.20.26
+      binds:
+        - ./nm-unmanaged-data.conf:/etc/NetworkManager/conf.d/99-ega-unmanaged-data.conf:ro
+      exec:
+        - sysctl -w net.ipv4.ip_forward=1
+        - ip addr replace 10.44.44.2/30 dev eth1
+        - ip link set eth1 up
+        - ip addr replace 10.44.44.6/30 dev eth2
+        - ip link set eth2 up
+        - ip addr replace 10.100.0.2/24 dev eth3
+        - ip link set eth3 up
+        - ip addr replace 10.200.0.2/24 dev eth4
+        - ip link set eth4 up
     edge-host:
       mgmt-ipv4: 172.20.20.24
       binds:
@@ -59,10 +78,11 @@ topology:
         # Match the package-manager fact of a booted bootc appliance.
         - touch /run/ostree-booted
         - timeout 20 bash -c 'until nmcli dev set eth1 managed no; do sleep 1; done'
-        - bash -ec 'ip addr replace 10.200.0.1/24 dev eth1; ip link set eth1 up; ip route replace 10.44.44.0/24 via 10.200.0.2 dev eth1'
+        - bash -ec 'ip addr replace 10.200.0.1/24 dev eth1; ip link set eth1 up; ip route replace 10.44.44.0/24 via 10.200.0.2; ip route replace 10.100.0.0/24 via 10.200.0.2'
   links:
     - endpoints: ["appliance-a:eth1", "edge-host:eth1"]
     - endpoints: ["appliance-b:eth1", "edge-host:eth2"]
-    - endpoints: ["appliance-a:eth2", "relay:eth1"]
-    - endpoints: ["appliance-b:eth2", "relay:eth2"]
-    - endpoints: ["relay:eth3", "workload:eth1"]
+    - endpoints: ["appliance-a:eth2", "tgw:eth1"]
+    - endpoints: ["appliance-b:eth2", "tgw:eth2"]
+    - endpoints: ["tgw:eth3", "relay:eth1"]
+    - endpoints: ["tgw:eth4", "workload:eth1"]

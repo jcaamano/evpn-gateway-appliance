@@ -45,24 +45,11 @@ argument_specs:
           onprem_gateway:
             type: str
             description: Gateway IP on the on-prem bridge SVI for this stretch. Part of the shared playbook configuration model; not used by this role.
-      bgp:
-        type: dict
+      evpn_bgp_workload_asn:
+        type: int
         required: true
-        description: ASNs and limits for the three-tier BGP EVPN fabric.
-        options:
-          onprem_asn:
-            type: int
-            required: true
-            description: BGP ASN of the on-prem appliance.
-          infra_asn:
-            type: int
-            required: true
-            description: BGP ASN of the infra relay.
-          workload_asn:
-            type: int
-            required: true
-            description: BGP ASN of the workload VTEP.
-          max_prefix:
-            type: int
-            default: 1000
-            description: Defensive maximum-prefix limit applied to EVPN neighbors.
+        description: BGP ASN of the workload VTEP.
+      evpn_bgp_max_prefix:
+        type: int
+        default: 1000
+        description: Defensive maximum-prefix limit applied to EVPN neighbors.

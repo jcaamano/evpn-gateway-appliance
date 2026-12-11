@@ -19,11 +19,17 @@
     - name: Require the expected argument-validator failure
       ansible.builtin.assert:
         that:
-          - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+          - ansible_failed_task.action == {{ (_case.action | default('ansible.builtin.validate_argument_spec')) | to_json }}
+{% if _case.action | default('ansible.builtin.validate_argument_spec') == 'ansible.builtin.validate_argument_spec' %}
           - ansible_failed_result.argument_errors is defined
+{% if not (_case.peer | default(false)) %}
           - ansible_failed_result.validate_args_context.name == {{ (_validation_role | split('.') | last) | to_json }}
           - ansible_failed_result.validate_args_context.argument_spec_name == {{ _entry_point | to_json }}
+{% endif %}
           - {{ ("(ansible_failed_result.argument_errors | join(' ')) is search(" ~ (_case.expect | to_json) ~ ")") | to_json }}
+{% else %}
+          - {{ ("ansible_failed_result.msg is search(" ~ (_case.expect | to_json) ~ ")") | to_json }}
+{% endif %}
         fail_msg: >-
           Expected argument-spec rejection of {{ _case.description }} through {{ _entry_point }}.
           {% raw %}Actual failure: {{ ansible_failed_result }}{% endraw %}

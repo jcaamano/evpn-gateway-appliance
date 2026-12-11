@@ -19,6 +19,6 @@ standalone VTEP) live in the test collection
 (`network.evpn_gateway_test.healthcheck`, on a populated cloud_workload group), since
 the production workload side is OCP-native and not SSH-reachable.
 
-For `tunnel.type: aws_vpn`, the appliance requires both Libreswan Child SAs and both AWS BGP peers, and
+For `evpn_transport_type: aws_vpn`, the appliance requires both Libreswan Child SAs and both AWS BGP peers, and
 the relay requires EVPN prefixes from every appliance. `evpn_aws_vpn_health_check` (default true for `ipsec`) also runs the
 AWS role's [`vpn_status`](../evpn_aws_infra/README.md#read-only-vpn-status-tasks_from-vpn_status) on the controller.

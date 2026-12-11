@@ -17,7 +17,7 @@
         groups: evpn_aws_vpn_endpoints
         ansible_host: "{{ evpn_aws_vpn_sim_management_ip }}"
       run_once: true
-      when: tunnel.type == 'aws_vpn'
+      when: evpn_transport_type == 'aws_vpn'
 
 - name: Simulate hosts behind the shared multihoming edge
   hosts: edge_hosts
@@ -38,4 +38,13 @@
   roles:
     # One emulated VPN connection per appliance handoff.
     - role: network.evpn_gateway_test.evpn_aws_vpn_sim
-      evpn_aws_vpn_sim_vpns: "{{ groups['onprem'] | map('extract', hostvars, 'evpn_onprem_appliance_ipsec') | list }}"
+      evpn_aws_vpn_sim_vpns: >-
+        {%- set vpns = [] -%}
+        {%- for hv in groups['onprem'] | map('extract', hostvars) -%}
+        {%- set tunnels = [] -%}
+        {%- for t in hv.evpn_aws_vpn_tunnels -%}
+        {%- set _ = tunnels.append(t | combine({'aws_bgp_asn': hv.evpn_aws_vpn_bgp_asn, 'cgw_bgp_asn': hv.evpn_bgp_asn})) -%}
+        {%- endfor -%}
+        {%- set _ = vpns.append({'customer_gateway_ip': hv.evpn_aws_vpn_customer_gateway_ip, 'tunnels': tunnels}) -%}
+        {%- endfor -%}
+        {{ vpns }}

@@ -48,8 +48,8 @@
     workload_ip: "{{ (evpn_stretches | selectattr('vlan', 'equalto', 100) | first).cloud_gateway }}"
     edge_mac: '02:00:5e:00:10:10'
     esi: '03:02:65:67:61:00:01:00:00:01'
-    failed_vtep: "{{ hostvars['appliance-a'].tunnel.onprem_ip }}"
-    surviving_vtep: "{{ hostvars['appliance-b'].tunnel.onprem_ip }}"
+    failed_vtep: "{{ hostvars['appliance-a'].evpn_bgp_ip }}"
+    surviving_vtep: "{{ hostvars['appliance-b'].evpn_bgp_ip }}"
     access_link: "{{ hostvars['appliance-a'].evpn_trunk_interface }}"
     ping_ok: '(?:^|\s)0(?:\.0+)?% packet loss(?:[,\s]|$)'
   tasks:
@@ -57,4 +57,4 @@
       ansible.builtin.include_role:
         name: network.evpn_gateway_test.evpn_multihoming_test
         tasks_from: ipsec
-      when: tunnel.type == 'aws_vpn'
+      when: evpn_transport_type == 'aws_vpn'

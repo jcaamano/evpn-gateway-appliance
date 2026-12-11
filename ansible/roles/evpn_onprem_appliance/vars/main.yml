@@ -1,4 +1,5 @@
 ---
+_evpn_onprem_appliance_relay: "{{ hostvars[infra_relay_host] }}"
 _evpn_onprem_appliance_multihoming: "{{ groups.get('onprem', []) | length == 2 }}"
 _evpn_onprem_appliance_es_sys_mac: "02:65:67:61:00:01"
 _evpn_onprem_appliance_es_id: 1
@@ -7,5 +8,7 @@ _evpn_onprem_appliance_trunk_profile: "ega-trunk-{{ evpn_trunk_interface }}"
 _evpn_onprem_appliance_trunk_profile_pattern: 'ega-trunk-'
 # nmstate omits profile-name on readback when it matches the interface name.
 _evpn_onprem_appliance_bond_profile: "ega-bond-trunk{{ _evpn_onprem_appliance_es_id }}"
-# IPsec peers through AWS with the relay's private address; the other lab transports use cloud_ip.
-_evpn_onprem_appliance_evpn_peer: "{{ hostvars[infra_relay_host].evpn_bgp_ip if tunnel.type == 'aws_vpn' else tunnel.cloud_ip }}"
+# WireGuard keeps the relay's appliance-facing address; routed transports use its BGP address.
+_evpn_onprem_appliance_evpn_peer: >-
+  {{ _evpn_onprem_appliance_relay.evpn_wireguard_tunnel_ip | ansible.utils.ipaddr('address')
+     if evpn_transport_type == 'wireguard' else _evpn_onprem_appliance_relay.evpn_bgp_ip }}

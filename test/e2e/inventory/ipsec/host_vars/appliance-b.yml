@@ -1,25 +1,17 @@
 ---
 # Each appliance has its own VPN connection (customer gateway, two tunnels) and its own VTEP network inside the
-# shared tunnel.network_cidr in group_vars/all/ipsec.yml, so it keeps a full copy of tunnel here.
-tunnel:
-  type: aws_vpn
-  mtu_mode: unsafe
-  onprem_ip: 10.44.44.5
-  network_cidr: 10.44.44.5/32
+# shared evpn_transport_network_cidr in group_vars/all/ipsec.yml, so it keeps a full copy of tunnel here.
+evpn_bgp_ip: 10.44.44.5
+evpn_transport_network_cidr: 10.44.44.5/32
 
 # PUBLIC TEST-ONLY PSKs for an isolated, disposable lab. Never use these in AWS
 # or on a real customer gateway. This fixture deliberately matches the handoff
 # schema; tasks reading keys must still use no_log and suppress secret diffs.
-evpn_onprem_appliance_ipsec:
-  customer_gateway_ip: 172.20.20.22
-  tunnels:
-    - outside_ip: 172.20.20.33
-      inside_cidr: 169.254.12.0/30
-      aws_bgp_asn: 64512
-      cgw_bgp_asn: 65045
-      secret_preshared_key: TEST_ONLY_EGA_IPSEC_TUNNEL_3_0123456789abcdefghijklmnopqrstuvwxy
-    - outside_ip: 172.20.20.34
-      inside_cidr: 169.254.13.0/30
-      aws_bgp_asn: 64512
-      cgw_bgp_asn: 65045
-      secret_preshared_key: TEST_ONLY_EGA_IPSEC_TUNNEL_4_0123456789abcdefghijklmnopqrstuvwxy
+evpn_aws_vpn_customer_gateway_ip: 172.20.20.22
+evpn_aws_vpn_tunnels:
+  - outside_ip: 172.20.20.33
+    inside_cidr: 169.254.12.0/30
+    secret_preshared_key: TEST_ONLY_EGA_IPSEC_TUNNEL_3_0123456789abcdefghijklmnopqrstuvwxy
+  - outside_ip: 172.20.20.34
+    inside_cidr: 169.254.13.0/30
+    secret_preshared_key: TEST_ONLY_EGA_IPSEC_TUNNEL_4_0123456789abcdefghijklmnopqrstuvwxy

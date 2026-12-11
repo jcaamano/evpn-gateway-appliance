@@ -2,29 +2,23 @@
 # Shared fabric config for the emulated e2e, mirroring the collection's own
 # inventory/group_vars/all.yml.
 
-tunnel:
-  type: wireguard
-  mtu_mode: unsafe
-  onprem_ip: 10.44.44.1
-  cloud_ip: 10.44.44.2
-  network_cidr: 10.44.44.0/24
-  port: 51820
+evpn_transport_type: wireguard
+evpn_transport_mtu_mode: unsafe
+evpn_transport_network_cidr: 10.44.44.0/24
+evpn_wireguard_port: 51820
 
 # Fabric peers — must match a host name in cloud_infra.
 infra_relay_host: infra-router
+
+evpn_bgp_workload_asn: 65200
 
 # These drive the onprem WireGuard client's AllowedIPs, which must cover the workload VTEP
 # (10.200.0.1) so the tunnel admits and routes onprem<->workload VXLAN. With the TGW node
 # the VPCs are real distinct subnets (infra 10.100/16, workload 10.200/16), so these are the
 # collection's natural defaults.
-infra_vpc_cidr: 10.100.0.0/16
-workload_vpc_cidr: 10.200.0.0/16
+evpn_aws_infra_vpc_cidr: 10.100.0.0/16
+evpn_aws_workload_vpc_cidr: 10.200.0.0/16
 ocp_pod_network_cidr: 10.128.0.0/16
-
-bgp:
-  onprem_asn: 65044
-  infra_asn: 65100
-  workload_asn: 65200
 
 evpn_stretches:
   - vlan: 100
@@ -44,8 +38,3 @@ evpn_stretches:
     subnet: 10.42.3.0/24
     onprem_gateway: 10.42.3.1
     cloud_gateway: 10.42.3.2
-
-monitoring:
-  # Both exporters run from systemd units in the appliance image.
-  node_exporter: true
-  frr_exporter: true

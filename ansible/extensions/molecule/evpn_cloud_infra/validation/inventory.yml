@@ -1,0 +1,47 @@
+---
+all:
+  vars:
+    ansible_connection: ssh
+    ansible_ssh_executable: /bin/false
+  children:
+    cloud_infra:
+      hosts:
+        relay-inputs: {}
+    onprem:
+      hosts:
+        inventory-appliance:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 65044
+    validation_peers:
+      hosts:
+        appliance-asn-zero:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 0
+        appliance-asn-string:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: "65044"
+        appliance-asn-large:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 4294967296
+        appliance-ip-hostname:
+          evpn_bgp_ip: onprem.example
+          evpn_bgp_asn: 65044
+        appliance-ip-prefix:
+          evpn_bgp_ip: 10.44.44.1/24
+          evpn_bgp_asn: 65044
+        appliance-ip-boolean:
+          evpn_bgp_ip: false
+          evpn_bgp_asn: 65044
+        appliance-explicit-prefix:
+          evpn_bgp_ip: 10.99.99.1
+          evpn_bgp_asn: "65044"
+        appliance-asn-min:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 1
+        appliance-missing-ip:
+          evpn_bgp_asn: 65044
+        appliance-missing-asn:
+          evpn_bgp_ip: 10.44.44.1
+        appliance-asn-invalid:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: not-an-asn

@@ -35,31 +35,31 @@ def main():
               ["-i", str(root / "test/e2e/inventory/ipsec/hosts.yml"), str(root / "test/ipsec/render.yml")],
               "failed=0", success=True)
         inventory = yaml.safe_load((root / "ansible/extensions/molecule/deploy/validation/inventory-ipsec.yml").read_text())
-        inventory["all"]["vars"]["tunnel"]["network_cidr"] = "10.44.44.0/24"
+        inventory["all"]["vars"]["evpn_transport_network_cidr"] = "10.44.44.0/24"
         appliances = inventory["all"]["children"]["onprem"]["hosts"]
-        local = appliances["appliance-valid"]["tunnel"]
-        peer = appliances["appliance-peer"]["tunnel"]
+        local = appliances["appliance-valid"]
+        peer = appliances["appliance-peer"]
         inv = Path(tmp, "hosts.yml")
         for limit in ("relay-valid", "appliance-valid"):
             for local_network, address, network, want in (
                     ("10.44.44.1/32", "10.44.44.5", "10.44.44.5/32", "UNREACHABLE!"),
                     ("10.44.44.0/30", "10.44.44.5", "10.44.44.4/30", "UNREACHABLE!"),
-                    ("10.44.44.1/32", "10.55.55.5", "10.55.55.5/32", "shared provisioning tunnel.network_cidr"),
+                    ("10.44.44.1/32", "10.55.55.5", "10.55.55.5/32", "shared provisioning evpn_transport_network_cidr"),
                     ("10.44.44.1/32", "10.44.44.5", "10.44.44.128/25", "inside its own network"),
                     ("10.44.44.1/32", "10.44.44.5", "10.0.0.0/8", "inside the shared provisioning network"),
                     (None, "10.44.44.5", None, "disjoint VTEP networks"),
                     ("10.44.44.1/32", "10.44.44.5", "10.44.44.0/25", "disjoint VTEP networks"),
                     ("10.44.44.0/25", "10.44.44.5", "10.44.44.5/32", "disjoint VTEP networks")):
-                peer["onprem_ip"] = address
+                peer["evpn_bgp_ip"] = address
                 for target, cidr in ((local, local_network), (peer, network)):
                     if cidr is None:
-                        target.pop("network_cidr", None)
+                        target.pop("evpn_transport_network_cidr", None)
                     else:
-                        target["network_cidr"] = cidr
+                        target["evpn_transport_network_cidr"] = cidr
                 inv.write_text(yaml.safe_dump(inventory))
                 check("shared VTEP validation under --limit " + limit + ": " + address + " in " + str(network),
                       ["-i", str(inv), str(root / "ansible/playbooks/deploy.yml"), "--limit", limit], want)
-        inventory["all"]["vars"]["tunnel"]["network_cidr"] = "0.0.0.0/0"
+        inventory["all"]["vars"]["evpn_transport_network_cidr"] = "0.0.0.0/0"
         inv.write_text(yaml.safe_dump(inventory))
         check("IPsec rejects a shared default route", ["-i", str(inv), str(root / "ansible/playbooks/deploy.yml"),
               "--limit", "relay-valid"], "must not be the default route")

@@ -17,11 +17,11 @@ argument_specs:
       evpn_aws_infra_vpc_cidr:
         type: str
         default: 10.100.0.0/16
-        description: CIDR block for the infra VPC. Defaults to the shared `infra_vpc_cidr`.
+        description: CIDR block for the infra VPC. Defaults to the shared `evpn_aws_infra_vpc_cidr`.
       evpn_aws_workload_vpc_cidr:
         type: str
         default: 10.200.0.0/16
-        description: CIDR block for the workload VPC. Defaults to the shared `workload_vpc_cidr`.
+        description: CIDR block for the workload VPC. Defaults to the shared `evpn_aws_workload_vpc_cidr`.
       evpn_aws_instance_type:
         type: str
         default: t3.small
@@ -46,44 +46,28 @@ argument_specs:
         type: str
         default: ""
         description: >-
-          On-premises static public IPv4 address. Required and validated when tunnel.type is aws_vpn;
+          On-premises static public IPv4 address. Required and validated when evpn_transport_type is aws_vpn;
           set it per appliance in host variables when there are several.
-      evpn_aws_infra_vpn_tunnel_inside_cidrs:
-        type: list
-        elements: str
-        default: [169.254.10.0/30, 169.254.11.0/30]
+      evpn_aws_vpn_tunnels:
+        type: raw
+        no_log: true
+        default: [{inside_cidr: 169.254.10.0/30}, {inside_cidr: 169.254.11.0/30}]
         description: >-
-          Two distinct canonical /30 networks in 169.254.0.0/16, excluding AWS reserved tunnel ranges.
-          Set them per appliance in host variables when there are several; no two appliances may share one.
-      tunnel:
-        type: dict
+          Two complete per-host tunnel records. Provisioning reads inside_cidr, a distinct canonical /30
+          network in 169.254.0.0/16 excluding AWS reserved ranges. Endpoints and keys are fetched after provisioning.
+      evpn_transport_type:
+        type: str
         required: true
-        required_if:
-          - [type, wireguard, [port]]
-        description: >-
-          Transport configuration parameters for the tunnel between on-prem and
-          cloud; type, port and network_cidr are used to configure the security
-          groups and transit-gateway routes.
-        options:
-          type:
-            type: str
-            required: true
-            choices: [wireguard, aws_vpn, direct-connect]
-            description: Transport type. Determines which transport-specific security-group rules are applied.
-          port:
-            type: int
-            description: WireGuard listen port. Opened on the infra security group.
-          network_cidr:
-            type: str
-            default: 10.44.44.0/24
-            description: CIDR covering the tunnel addresses (onprem_ip and cloud_ip). Allowed through the security groups and routed over the transit gateway.
-          onprem_ip:
-            type: str
-            description: Tunnel address of the on-prem appliance. Part of the shared playbook configuration model; not used by this role.
-          cloud_ip:
-            type: str
-            description: Tunnel address of the infra relay. Part of the shared playbook configuration model; not used by this role.
-          mtu_mode:
-            type: str
-            choices: [safe, unsafe]
-            description: Intended underlay MTU regime. Part of the shared playbook configuration model; not used by this role.
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Shared transport selector; determines transport-specific provisioning.
+      evpn_wireguard_port:
+        type: int
+        description: WireGuard UDP port opened on the infra security group.
+      evpn_transport_network_cidr:
+        type: str
+        default: 10.44.44.0/24
+        description: Advertised transport network.
+      evpn_transport_mtu_mode:
+        type: str
+        choices: [safe, unsafe]
+        description: Intended underlay MTU regime; implementation remains pending.

@@ -20,9 +20,9 @@
         '169.254.4.0/30', '169.254.5.0/30', '169.254.169.252/30']) | length == 0
     fail_msg: >-
       {{ item.customer_gateway_ip }}: set evpn_aws_vpn_customer_gateway_ip to its static public IPv4 address,
-      bgp.onprem_asn (the customer gateway ASN) to a valid ASN other than the TGW's 64512 and AWS's reserved 7224,
+      evpn_bgp_asn (the customer gateway ASN) to a valid ASN other than the TGW's 64512 and AWS's reserved 7224,
       9059, 10124 and 17943, and
-      evpn_aws_infra_vpn_tunnel_inside_cidrs to two distinct, canonical, non-reserved /30s in 169.254.0.0/16.
+       evpn_aws_vpn_tunnels[].inside_cidr to two distinct, canonical, non-reserved /30s in 169.254.0.0/16.
   loop: "{{ _evpn_aws_infra_vpn_appliances }}"
   loop_control:
     label: "{{ item.customer_gateway_ip }}"
@@ -32,14 +32,14 @@
 - name: Require one appliance or a pair with distinct customer gateways, ASNs and inside networks
   ansible.builtin.assert:
     that:
-      - tunnel.network_cidr | default('10.44.44.0/24') | ansible.utils.ipv4('network/prefix') != '0.0.0.0/0'
+      - evpn_transport_network_cidr | default('10.44.44.0/24') | ansible.utils.ipv4('network/prefix') != '0.0.0.0/0'
       - _evpn_aws_infra_vpn_appliances | length <= 2
       - _evpn_aws_infra_vpn_appliances | map(attribute='customer_gateway_asn') | unique | length == _evpn_aws_infra_vpn_appliances | length
       - _evpn_aws_infra_vpn_appliances | map(attribute='customer_gateway_ip') | unique | length == _evpn_aws_infra_vpn_appliances | length
       - _cidrs | unique | length == _cidrs | length
     fail_msg: >-
-      Define one appliance or a multihoming pair with distinct bgp.onprem_asn values, customer gateway IPs
-      and two tunnel inside networks per appliance, set in host variables. The IPsec tunnel.network_cidr must not be the default route.
+      Define one appliance or a multihoming pair with distinct evpn_bgp_asn values, customer gateway IPs
+      and two tunnel inside networks per appliance, set in host variables. The IPsec evpn_transport_network_cidr must not be the default route.
   vars:
     _cidrs: "{{ _evpn_aws_infra_vpn_appliances | map(attribute='tunnel_inside_cidrs') | flatten }}"
 

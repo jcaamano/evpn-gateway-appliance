@@ -12,6 +12,9 @@ all:
           ansible_connection: {{ hv.ansible_connection | default('local') }}
 {% endif %}
           evpn_trunk_interface: {{ hv.evpn_trunk_interface | default('trunk0') | to_json }}
+          evpn_bgp_ip: {{ hv.evpn_bgp_ip | default('10.44.44.1') }}
+          evpn_bgp_asn: {{ hv.evpn_bgp_asn | default(65044) }}
+          evpn_wireguard_tunnel_ip: {{ hv.evpn_bgp_ip | default('10.44.44.1') }}/24
 {% endfor %}
 
     cloud_infra:
@@ -20,6 +23,9 @@ all:
           ansible_host: {{ evpn_aws_infra_infra_public_ip }}
           ansible_user: ec2-user
           evpn_bgp_ip: {{ evpn_aws_infra_infra_private_ip }}
+          evpn_bgp_asn: 65100
+          evpn_wireguard_tunnel_ip: 10.44.44.2/24
+          evpn_wireguard_endpoint_ip: {{ evpn_aws_infra_infra_public_ip }}
 
     # Filled by evpn_cloud_infra from running frr-k8s pods.
     cloud_workload:

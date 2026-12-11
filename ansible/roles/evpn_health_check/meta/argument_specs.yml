@@ -39,36 +39,9 @@ argument_specs:
         type: bool
         description: >-
           Run controller-side AWS VPN telemetry checks; requires ec2:DescribeVpnConnections credentials.
-          Defaults to true when tunnel.type is aws_vpn.
-      tunnel:
-        type: dict
+          Defaults to true when evpn_transport_type is aws_vpn.
+      evpn_transport_type:
+        type: str
         required: true
-        required_if:
-          - [type, wireguard, [cloud_ip]]
-        description: >-
-          Transport configuration parameters for the tunnel between on-prem and
-          cloud; onprem_ip is each appliance's EVPN peer at the relay, and
-          cloud_ip is unused with ipsec.
-        options:
-          type:
-            type: str
-            required: true
-            choices: [wireguard, aws_vpn, direct-connect]
-            description: Transport type. Determines which transport-specific checks run.
-          cloud_ip:
-            type: str
-            description: WireGuard tunnel address of the infra relay. Checked as the on-prem appliance's BGP peer for wireguard.
-          onprem_ip:
-            type: str
-            required: true
-            description: Tunnel address of the on-prem appliance. Checked as the infra relay's BGP/EVPN peer.
-          port:
-            type: int
-            description: WireGuard listen port. Part of the shared playbook configuration model; not used by this role.
-          network_cidr:
-            type: str
-            description: CIDR covering the tunnel addresses (onprem_ip and cloud_ip). Part of the shared playbook configuration model; not used by this role.
-          mtu_mode:
-            type: str
-            choices: [safe, unsafe]
-            description: Intended underlay MTU regime. Part of the shared playbook configuration model; not used by this role.
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Shared transport selector; determines transport-specific checks.

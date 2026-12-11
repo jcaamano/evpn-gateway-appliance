@@ -90,12 +90,12 @@ takes over.
   last error (the alert's `vrf` label; `default` on the appliance).
 - Administrative shutdown also reads 0: look for `neighbor PEER shutdown` in
   `show running-config`.
-- A last error naming the maximum-prefix limit (`bgp.max_prefix`, default 1000) means the peer
+- A last error naming the maximum-prefix limit (`evpn_bgp_max_prefix`, default 1000) means the peer
   sent too many EVPN routes. EGA sets no restart timer, so the session stays down: fix the
   advertisements or raise the limit, then `clear bgp vrf VRF PEER`.
 - For the appliance's relay peer, `wg show wg0`: a `latest handshake` older than about 3
   minutes means the tunnel is down. Check the underlay route and UDP reachability to the
-  WireGuard endpoint, then `ping` the peer address over the tunnel. With `tunnel.type: aws_vpn`,
+  WireGuard endpoint, then `ping` the peer address over the tunnel. With `evpn_transport_type: aws_vpn`,
   check `ipsec trafficstatus` for both `ega-aws-1` and `ega-aws-2`, that both AWS underlay
   peers are Established (`show bgp summary`), then ping the peer from the VTEP address
   (`ping -I TUNNEL_ONPREM_IP PEER`; other sources get no reply over the VPN).

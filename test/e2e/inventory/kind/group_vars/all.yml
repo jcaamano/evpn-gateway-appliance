@@ -1,23 +1,17 @@
 ---
-tunnel:
-  type: wireguard
-  mtu_mode: unsafe
-  onprem_ip: 10.44.44.1
-  cloud_ip: 10.44.44.2
-  network_cidr: 10.44.44.0/24
-  port: 51820
+evpn_transport_type: wireguard
+evpn_transport_mtu_mode: unsafe
+evpn_transport_network_cidr: 10.44.44.0/24
+evpn_wireguard_port: 51820
 
 infra_relay_host: infra-router
 
-infra_vpc_cidr: 10.100.0.0/16
-# Kind bridge prefix. The topology routes this via the TGW, and the VTEP uses it.
-workload_vpc_cidr: 10.89.0.0/24
-ocp_pod_network_cidr: 10.244.0.0/16
+evpn_bgp_workload_asn: 65200
 
-bgp:
-  onprem_asn: 65044
-  infra_asn: 65100
-  workload_asn: 65200
+evpn_aws_infra_vpc_cidr: 10.100.0.0/16
+# Kind bridge prefix. The topology routes this via the TGW, and the VTEP uses it.
+evpn_aws_workload_vpc_cidr: 10.89.0.0/24
+ocp_pod_network_cidr: 10.244.0.0/16
 
 evpn_stretches:
   - vlan: 100
@@ -25,12 +19,6 @@ evpn_stretches:
     subnet: 10.42.1.0/24
     onprem_gateway: 10.42.1.1
     cloud_gateway: 10.42.1.2
-
-monitoring:
-  # Both exporters run from systemd units in the appliance image.
-  node_exporter: true
-  frr_exporter: true
-
 
 # frr-k8s pod discovery inputs for the cloud infra role.
 evpn_bgp_workload_namespace: frr-k8s-system

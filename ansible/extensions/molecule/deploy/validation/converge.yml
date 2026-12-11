@@ -5,8 +5,8 @@
   connection: local
   gather_facts: false
   tasks:
-    # Run the collection's actual playbook, not a copy of its preflight plays. Each group has a
-    # valid and an invalid host, so host-local failure alone cannot satisfy this regression.
+    # Run the collection's actual playbook, not a copy of its preflight plays. The appliance
+    # group has a valid and an invalid host, so host-local failure cannot satisfy that case.
     - name: Run deployment with one invalid host in the selected group
       ansible.builtin.command:
         argv:

@@ -1,7 +1,7 @@
 ---
 - name: Discover the peer appliance and Ethernet Segment identity
   ansible.builtin.set_fact:
-    peer_ip: "{{ hostvars[groups['onprem'] | reject('equalto', inventory_hostname) | first].tunnel.onprem_ip }}"
+    peer_ip: "{{ hostvars[groups['onprem'] | reject('equalto', inventory_hostname) | first].evpn_bgp_ip }}"
 
 - name: Read the rendered FRR configuration
   ansible.builtin.slurp:
@@ -78,12 +78,17 @@
       on trunk.100.
 
 - name: Verify the live BFD session to the relay
-  ansible.builtin.command: podman exec frr vtysh -c "show bfd peer {{ tunnel.cloud_ip }} json"
+  ansible.builtin.command: >-
+    podman exec frr vtysh -c
+    "show bfd peer {{ hostvars[infra_relay_host].evpn_bgp_ip }} multihop local-address {{ evpn_bgp_ip }} json"
   register: bfd_peer
   changed_when: false
   retries: 20
   delay: 2
-  until: bfd_peer.rc == 0 and (bfd_peer.stdout | from_json).status | default('') == 'up'
+  until:
+    - bfd_peer.rc == 0
+    - (bfd_peer.stdout | from_json).status | default('') == 'up'
+    - (bfd_peer.stdout | from_json).multihop | default(false)
 
 - name: Verify the peer's Type-1 Ethernet A-D routes for each stretch
   ansible.builtin.command: >-

@@ -39,7 +39,7 @@ the production CUDN, and the route advertisement.
 Containerlab runs the appliance, the relay (`10.100.0.1`), and the transit
 gateway. The transit gateway's eth1 is attached to the `ega-kind-br` bridge.
 The relay routes `10.89.0.0/24` at the gateway. `group_vars` sets
-`workload_vpc_cidr` to that prefix. The deploy skips the nodes' post-deploy
+`evpn_aws_workload_vpc_cidr` to that prefix. The deploy skips the nodes' post-deploy
 stage (see the topology header). The scenario's playbooks run
 `network.evpn_gateway_test.simulate` so the appliance gets `trunk0`, then
 `network.evpn_gateway.deploy`, which discovers the frr-k8s pods in

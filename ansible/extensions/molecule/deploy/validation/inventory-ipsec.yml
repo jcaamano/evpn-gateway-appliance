@@ -5,41 +5,43 @@ all:
     ansible_connection: ssh
     ansible_ssh_executable: /bin/false
     infra_relay_host: relay-valid
-    evpn_bgp_ip: 10.100.0.1
+    evpn_bgp_workload_asn: 65200
+    evpn_transport_type: aws_vpn
+    evpn_transport_network_cidr: 10.44.44.0/24
     evpn_trunk_interface: eth1
-    tunnel:
-      type: aws_vpn
-      onprem_ip: 10.44.44.1
-      network_cidr: 10.44.44.0/24
-    _valid_bgp:
-      onprem_asn: 65044
-      infra_asn: 65100
-      workload_asn: 65200
-    bgp: "{{ _valid_bgp }}"
-    _valid_stretches:
+    evpn_stretches:
       - vlan: 100
         name: production
         subnet: 10.42.1.0/24
         onprem_gateway: 10.42.1.1
-    evpn_stretches: "{{ _valid_stretches }}"
-    evpn_onprem_appliance_ipsec: {}
   children:
     cloud_infra:
       hosts:
-        relay-valid: {}
+        relay-valid:
+          evpn_bgp_ip: 10.100.0.1
+          evpn_bgp_asn: 65100
     onprem:
+      vars:
+        evpn_aws_vpn_bgp_asn: 64512
       hosts:
         appliance-valid:
-          tunnel:
-            type: aws_vpn
-            onprem_ip: 10.44.44.1
-            network_cidr: 10.44.44.1/32
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 65044
+          evpn_transport_network_cidr: 10.44.44.1/32
+          evpn_aws_vpn_customer_gateway_ip: 192.0.2.1
+          evpn_aws_vpn_tunnels:
+            - {inside_cidr: 169.254.10.0/30, outside_ip: 192.0.2.11, secret_preshared_key: TEST_ONLY_EGA_IPSEC_1}
+            - {inside_cidr: 169.254.11.0/30, outside_ip: 192.0.2.12, secret_preshared_key: TEST_ONLY_EGA_IPSEC_2}
         appliance-peer:
-          tunnel:
-            type: aws_vpn
-            onprem_ip: 10.44.44.5
-            network_cidr: 10.44.44.5/32
-          bgp: {onprem_asn: 65045, infra_asn: 65100, workload_asn: 65200}
+          evpn_bgp_ip: 10.44.44.5
+          evpn_bgp_asn: 65045
+          evpn_transport_network_cidr: 10.44.44.5/32
+          evpn_aws_vpn_customer_gateway_ip: 192.0.2.2
+          evpn_aws_vpn_tunnels:
+            - {inside_cidr: 169.254.12.0/30, outside_ip: 192.0.2.13, secret_preshared_key: TEST_ONLY_EGA_IPSEC_3}
+            - {inside_cidr: 169.254.13.0/30, outside_ip: 192.0.2.14, secret_preshared_key: TEST_ONLY_EGA_IPSEC_4}
     cloud_workload:
       hosts:
-        workload: {}
+        workload:
+          evpn_bgp_ip: 10.200.0.1
+          evpn_bgp_asn: "{{ evpn_bgp_workload_asn }}"

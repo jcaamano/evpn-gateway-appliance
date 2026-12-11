@@ -11,14 +11,14 @@
 #
 # With no evpn_stretches, render the IPsec VTEP if needed and reconcile the release,
 # detach, and absence lists.
-{% set ipsec = (tunnel | default({})).type | default('wireguard') == 'aws_vpn' and not (_evpn_onprem_appliance_teardown | default(false)) %}
+{% set ipsec = evpn_transport_type | default('wireguard') == 'aws_vpn' and not (_evpn_onprem_appliance_teardown | default(false)) %}
 {% if ipsec or evpn_stretches or _evpn_onprem_appliance_release_profiles | default([])
       or _evpn_onprem_appliance_detach | default([]) or _evpn_onprem_appliance_absent | default([]) %}
 interfaces:
 {% else %}
 interfaces: []
 {% endif %}
-{# Outside teardown, tunnel.type ipsec also adds the VTEP dummy holding tunnel.onprem_ip. #}
+{# Outside teardown, evpn_transport_type ipsec also adds the VTEP dummy holding evpn_bgp_ip. #}
 {% if ipsec %}
   - name: ega-vtep
     type: dummy
@@ -28,7 +28,7 @@ interfaces: []
       enabled: true
       dhcp: false
       address:
-        - ip: {{ tunnel.onprem_ip }}
+        - ip: {{ evpn_bgp_ip }}
           prefix-length: 32
     ipv6: {enabled: false}
 {% endif %}
@@ -98,7 +98,7 @@ interfaces: []
     type: vxlan
     state: up
     profile-name: ega-vxlan-{{ vni }}
-    vxlan: {id: {{ vni }}, local: {{ tunnel.onprem_ip }}, destination-port: 4789, learning: false}
+    vxlan: {id: {{ vni }}, local: {{ evpn_bgp_ip }}, destination-port: 4789, learning: false}
 {% endfor %}
 {% endif %}
 {% for iface in _evpn_onprem_appliance_release_profiles | default([]) %}
@@ -119,15 +119,15 @@ interfaces: []
    VXLAN by a covering route: suppress-prefix-length skips main-table routes shorter than the VPC prefix, so only a
    tunnel's BGP route matches; otherwise the next rule blackholes. The route to ega-vtep's own address keeps the rules on its profile (nmstate stores
    rules with an interface routing to their table), so removing a stretch's bridge cannot delete them. A VPC CIDR
-   or onprem_ip change requires teardown first: nmstate merges rules rather than replacing them. #}
+   or evpn_bgp_ip change requires teardown first: nmstate merges rules rather than replacing them. #}
 routes:
   config:
-    - destination: {{ tunnel.onprem_ip }}/32
+    - destination: {{ evpn_bgp_ip }}/32
       next-hop-interface: ega-vtep
       table-id: 254
 route-rules:
   config:
-{% for cidr in [infra_vpc_cidr | default('10.100.0.0/16'), workload_vpc_cidr | default('10.200.0.0/16')] %}
+{% for cidr in [evpn_aws_infra_vpc_cidr | default('10.100.0.0/16'), evpn_aws_workload_vpc_cidr | default('10.200.0.0/16')] %}
     - ip-to: {{ cidr }}
       priority: {{ 3000 + 2 * loop.index0 }}
       route-table: 254

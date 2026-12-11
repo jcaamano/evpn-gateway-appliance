@@ -6,33 +6,31 @@ all:
     ansible_connection: ssh
     ansible_ssh_executable: /bin/false
     infra_relay_host: relay-valid
-    evpn_bgp_ip: 10.100.0.1
-    evpn_trunk_interface: trunk0
-    tunnel:
-      type: "{{ _transport | default('direct-connect') }}"
-      onprem_ip: "{{ _onprem_ip | default('10.44.44.1') }}"
-      cloud_ip: 10.44.44.2
-    _valid_bgp: {onprem_asn: 65044, infra_asn: 65100, workload_asn: 65200}
-    bgp: "{{ _valid_bgp }}"
+    evpn_bgp_workload_asn: 65200
+    evpn_transport_type: "{{ _transport | default('direct-connect') }}"
     _valid_stretches:
       - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1}
     evpn_stretches: "{{ _valid_stretches }}"
-    evpn_onprem_appliance_ipsec: {}
   children:
     cloud_infra:
       hosts:
-        relay-valid: {}
-        relay-invalid:
-          bgp: "{{ _valid_bgp | combine({'onprem_asn': 0} if _invalid_group == 'cloud_infra' else {}) }}"
+        relay-valid:
+          evpn_bgp_ip: 10.100.0.1
+          evpn_bgp_asn: "{{ 0 if _invalid_group == 'cloud_infra' else 65100 }}"
     onprem:
       hosts:
-        appliance-valid: {}
+        appliance-valid:
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 65044
+          evpn_trunk_interface: trunk0
         appliance-invalid:
-          _onprem_ip: 10.44.44.5
-          bgp: "{{ _valid_bgp | combine({'onprem_asn': 65045}) }}"
+          evpn_bgp_ip: 10.44.44.5
+          evpn_bgp_asn: 65045
+          evpn_trunk_interface: trunk0
           evpn_stretches: >-
             {{ [{'vlan': 4095, 'name': 'invalid', 'subnet': '10.42.1.0/24', 'onprem_gateway': '10.42.1.1'}]
                if _invalid_group == 'onprem' else _valid_stretches }}
     cloud_workload:
       hosts:
-        workload: {}
+        workload:
+          evpn_bgp_ip: 10.200.0.1

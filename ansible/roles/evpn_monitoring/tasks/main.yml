@@ -9,9 +9,9 @@
   ansible.builtin.set_fact:
     _evpn_monitoring_units:
       - unit: frr-metrics.service
-        wanted: "{{ (monitoring | default({})).frr_exporter | default(true) | bool }}"
+        wanted: "{{ evpn_monitoring_frr_exporter | default(true) | bool }}"
       - unit: node-exporter.service
-        wanted: "{{ (monitoring | default({})).node_exporter | default(true) | bool }}"
+        wanted: "{{ evpn_monitoring_node_exporter | default(true) | bool }}"
 
 # Stop before masking: a masked unit loses its SuccessExitStatus, so stopping it then leaves it failed.
 - name: Stop the exporter units that are off
@@ -39,7 +39,7 @@
 # metallb/frr-k8s#528, the BGP collector's scrape_success at 0 means a vtysh read or parse failed.
 - name: Wait for frr-metrics to answer
   when:
-    - (monitoring | default({})).frr_exporter | default(true) | bool
+    - evpn_monitoring_frr_exporter | default(true) | bool
     - "'frr-metrics.service' in ansible_facts.services"
     - not ansible_check_mode
   block:

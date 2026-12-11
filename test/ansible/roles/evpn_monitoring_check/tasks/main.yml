@@ -5,8 +5,7 @@
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_monitoring
       vars:
-        monitoring:
-          frr_exporter: false
+        evpn_monitoring_frr_exporter: false
 
     - name: Read the frr-metrics unit
       ansible.builtin.systemd:
@@ -27,8 +26,6 @@
     - name: Turn frr-metrics back on with the switch unset
       ansible.builtin.include_role:
         name: network.evpn_gateway.evpn_monitoring
-      vars:
-        monitoring: {}
 
 # Boot and later FRR starts bring frr-metrics back only through its WantedBy link.
 - name: Check unmasking left frr-metrics enabled

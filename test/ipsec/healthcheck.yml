@@ -5,7 +5,7 @@
   connection: local
   gather_facts: false
   vars:
-    tunnel: {type: wireguard}
+    evpn_transport_type: wireguard
     evpn_stretches: [{name: production, cloud_gateway: 10.42.1.2}]
   tasks:
     - name: Run simulated-host health checks

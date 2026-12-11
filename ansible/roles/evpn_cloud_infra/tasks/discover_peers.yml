@@ -27,6 +27,7 @@
     name: "{{ item.spec.nodeName }}"
     groups: cloud_workload
     evpn_bgp_ip: "{{ item.status.hostIP }}"
+    evpn_bgp_asn: "{{ evpn_bgp_workload_asn }}"
   loop: "{{ _evpn_cloud_infra_frr_pods.resources }}"
   loop_control:
     label: "{{ item.spec.nodeName }}"

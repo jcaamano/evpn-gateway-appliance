@@ -7,7 +7,7 @@ hostname {{ inventory_hostname }}
 log stdout informational
 no ipv6 forwarding
 !
-router bgp {{ bgp.workload_asn }}
+router bgp {{ evpn_bgp_workload_asn }}
  bgp router-id {{ evpn_bgp_ip }}
  bgp log-neighbor-changes
  bgp graceful-restart
@@ -16,8 +16,8 @@ router bgp {{ bgp.workload_asn }}
  !
 {% set infra_host = hostvars[infra_relay_host] %}
 {% set onprem_hosts = groups.get('onprem', []) %}
-{% set onprem_asns = onprem_hosts | map('extract', hostvars, ['bgp', 'onprem_asn']) | list if onprem_hosts else [bgp.onprem_asn] %}
- neighbor {{ infra_host.evpn_bgp_ip }} remote-as {{ bgp.infra_asn }}
+{% set onprem_asns = onprem_hosts | map('extract', hostvars, 'evpn_bgp_asn') | list %}
+ neighbor {{ infra_host.evpn_bgp_ip }} remote-as {{ infra_host.evpn_bgp_asn }}
  neighbor {{ infra_host.evpn_bgp_ip }} description infra-relay
  neighbor {{ infra_host.evpn_bgp_ip }} ebgp-multihop 4
  !
@@ -29,17 +29,17 @@ router bgp {{ bgp.workload_asn }}
  !
  address-family l2vpn evpn
   neighbor {{ infra_host.evpn_bgp_ip }} activate
-  neighbor {{ infra_host.evpn_bgp_ip }} maximum-prefix {{ bgp.max_prefix | default(1000) }}
+  neighbor {{ infra_host.evpn_bgp_ip }} maximum-prefix {{ evpn_bgp_max_prefix | default(1000) }}
   advertise-all-vni
 {% for s in evpn_stretches %}
 {% set vni = 10000 + s.vlan %}
   vni {{ vni }}
    rd {{ evpn_bgp_ip }}:{{ vni }}
-   route-target import {{ bgp.workload_asn }}:{{ vni }}
+   route-target import {{ evpn_bgp_workload_asn }}:{{ vni }}
 {% for asn in onprem_asns | map('int') | unique | sort %}
    route-target import {{ asn }}:{{ vni }}
 {% endfor %}
-   route-target export {{ bgp.workload_asn }}:{{ vni }}
+   route-target export {{ evpn_bgp_workload_asn }}:{{ vni }}
    advertise-svi-ip
   exit-vni
 {% endfor %}

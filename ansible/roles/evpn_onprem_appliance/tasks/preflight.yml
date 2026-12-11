@@ -3,15 +3,15 @@
 - name: Select both IPsec tunnel interfaces for multihoming uplink tracking
   ansible.builtin.set_fact:
     _evpn_onprem_appliance_uplinks: [ipsec1, ipsec2]
-  when: tunnel.type == 'aws_vpn'
+  when: evpn_transport_type == 'aws_vpn'
 
 - name: Discover the routed uplink for other transports
-  when: tunnel.type != 'aws_vpn'
+  when: evpn_transport_type != 'aws_vpn'
   block:
     - name: Discover the EVPN underlay route before applying network changes
       ansible.builtin.command:
         # Use the VTEP source address so source-based routing selects the uplink.
-        argv: [ip, -j, route, get, "{{ _evpn_onprem_appliance_evpn_peer }}", from, "{{ tunnel.onprem_ip }}"]
+        argv: [ip, -j, route, get, "{{ _evpn_onprem_appliance_evpn_peer }}", from, "{{ evpn_bgp_ip }}"]
       register: _evpn_onprem_appliance_underlay_route
       changed_when: false
       check_mode: false

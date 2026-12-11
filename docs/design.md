@@ -312,12 +312,11 @@ the same control-plane-driven model used by production EVPN fabrics.
 
 ## 4. Tunnel Underlay
 
-The `tunnel.type` variable gates all tunnel-specific tasks:
+The `evpn_transport_type` variable gates all tunnel-specific tasks:
 
 ```yaml
-tunnel:
-  type: wireguard        # or 'aws_vpn' or 'direct-connect'
-  mtu_mode: safe         # or 'unsafe'
+evpn_transport_type: wireguard        # or 'aws_vpn' or 'direct-connect'
+evpn_transport_mtu_mode: safe         # or 'unsafe'
 ```
 
 ### Supported Tunnel Types
@@ -325,12 +324,12 @@ tunnel:
 | Type | Cloud Side | On-Prem Side | MTU | Use Case |
 | --- | --- | --- | --- | --- |
 | `wireguard` | Infra VPC EC2 | Appliance (wg-quick) | ~1400 inner | Dev/test |
-| `ipsec` | AWS TGW (Site-to-Site VPN) | Appliance (Libreswan) | 1399 (AWS-imposed) | Customers without DX |
+| `aws_vpn` | AWS TGW (Site-to-Site VPN) | Appliance (Libreswan) | 1399 (AWS-imposed) | Customers without DX |
 | `direct-connect` | AWS DX Gateway → TGW | Customer's DX circuit | Up to 9001 (jumbo) | Production |
 
 **WireGuard** — terminates on the infra VPC router. Ansible generates
 keys, deploys configs, opens SG rules. Works behind NAT, zero cost.
-Gated: all WireGuard tasks skipped when `tunnel.type != 'wireguard'`.
+Gated: all WireGuard tasks skipped when `evpn_transport_type != 'wireguard'`.
 
 **IPSec** — AWS Site-to-Site VPN. Two endpoints:
 
@@ -622,7 +621,7 @@ The `evpn_health_check` role runs 16 automated checks across all 3 hosts:
 **Infra router:**
 
 - FRR container running
-- WireGuard interface up (if tunnel.type == wireguard)
+- WireGuard interface up (if evpn_transport_type == wireguard)
 - BGP session to workload is Established
 - BGP session to on-prem is Established
 - EVPN prefixes relayed from on-prem (pfxRcd > 0)
@@ -639,7 +638,7 @@ The `evpn_health_check` role runs 16 automated checks across all 3 hosts:
 **On-prem appliance:**
 
 - FRR container running
-- WireGuard interface up (if tunnel.type == wireguard)
+- WireGuard interface up (if evpn_transport_type == wireguard)
 - BGP session to infra is Established
 - Each VNI has ≥ 1 remote VTEP
 - Ping to cloud gateway succeeds per stretch
@@ -653,7 +652,7 @@ The `evpn_health_check` role runs 16 automated checks across all 3 hosts:
 - Ansible collection (6 roles, 5 playbooks)
 - bootc appliance image (Containerfile, qcow2 build, AMI build script)
 - Multi-VLAN stretch (3 VLANs proven)
-- WireGuard dev/test tunnel (gated on `tunnel.type`)
+- WireGuard dev/test tunnel (gated on `evpn_transport_type`)
 - Automated health checks (16 checks)
 - Monitoring endpoints (frr-metrics + node_exporter)
 

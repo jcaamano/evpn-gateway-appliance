@@ -4,9 +4,9 @@ hostname tgw
 log syslog informational
 !
 ! Each appliance advertises its own VTEP network within the shared one.
-ip prefix-list EGA-ONPREM seq 10 permit {{ tunnel.network_cidr }} le 32
-ip prefix-list EGA-VPCS seq 10 permit {{ infra_vpc_cidr }}
-ip prefix-list EGA-VPCS seq 20 permit {{ workload_vpc_cidr }}
+ip prefix-list EGA-ONPREM seq 10 permit {{ evpn_transport_network_cidr }} le 32
+ip prefix-list EGA-VPCS seq 10 permit {{ evpn_aws_infra_vpc_cidr }}
+ip prefix-list EGA-VPCS seq 20 permit {{ evpn_aws_workload_vpc_cidr }}
 ! A non-VPC prefix the appliance must refuse (TEST-NET-1).
 ip prefix-list EGA-VPCS seq 30 permit 192.0.2.0/24
 !
@@ -26,8 +26,8 @@ router bgp {{ evpn_aws_vpn_sim_vpns[0].tunnels[0].aws_bgp_asn }}
 {% endfor %}
  !
  address-family ipv4 unicast
-  network {{ infra_vpc_cidr }}
-  network {{ workload_vpc_cidr }}
+  network {{ evpn_aws_infra_vpc_cidr }}
+  network {{ evpn_aws_workload_vpc_cidr }}
   network 192.0.2.0/24
 {% for vpn_tunnel in evpn_aws_vpn_sim_vpns | map(attribute='tunnels') | flatten | sort(attribute='inside_cidr') %}
 {% set cgw = vpn_tunnel.inside_cidr | ansible.utils.ipmath(2) %}

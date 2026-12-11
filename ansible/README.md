@@ -3,7 +3,7 @@
 Deploys and configures the EVPN Gateway Appliance (EGA) fabric: the on-prem
 appliance, the AWS infra/workload relays, and the BGP EVPN sessions
 connecting them, using FRR over WireGuard (development/test only) or an AWS
-Site-to-Site IPsec VPN with on-prem Libreswan (`tunnel.type: aws_vpn`, not yet qualified).
+Site-to-Site IPsec VPN with on-prem Libreswan (`evpn_transport_type: aws_vpn`, not yet qualified).
 
 Collection FQCN: `network.evpn_gateway`.
 
@@ -111,19 +111,21 @@ ansible-playbook playbooks/deploy.yml
 ansible-playbook playbooks/health-check.yml
 ```
 
-For the AWS Site-to-Site VPN, set `tunnel.type: aws_vpn` and
-`evpn_aws_vpn_customer_gateway_ip` (the appliance's static public IPv4
-address) before provisioning, then run the same playbooks. To tear down, run
+For the AWS Site-to-Site VPN, set `evpn_transport_type: aws_vpn` and
+each appliance's `evpn_aws_vpn_customer_gateway_ip` (its static public IPv4
+address), `evpn_bgp_asn`, and two `evpn_aws_vpn_tunnels[].inside_cidr` records
+before provisioning, then run the same playbooks. To tear down, run
 `teardown.yml` before `teardown-aws.yml`. Provisioning is not rerunnable, so to
 change transport, tear down and provision again.
 Two appliances form one multihoming Ethernet Segment pair: distinct VTEP addresses and
-`bgp.onprem_asn` values, a shared ESI and anycast gateways, and one shared edge L2 through LACP.
+`evpn_bgp_asn` values, a shared ESI and anycast gateways, and one shared edge L2 through LACP.
 Each retains its own customer gateway and VPN connection (two tunnels); advertise distinct
-VTEP networks inside the shared `tunnel.network_cidr`. The workload imports every appliance ASN. Without `inventory/hosts.yml`,
+VTEP networks inside the shared `evpn_transport_network_cidr`. The workload imports every appliance ASN. Without `inventory/hosts.yml`,
 the generated inventory makes the control node the appliance. For a remote appliance,
 write that inventory before the first provision, listing it under `onprem`.
-Keep per-host settings in `inventory/host_vars/<host>.yml`; provisioning preserves only
-`ansible_host`, `ansible_connection` and `evpn_trunk_interface`.
+Keep per-host settings in `inventory/host_vars/<host>.yml`; the generated template preserves
+appliance management, trunk, BGP, WireGuard, monitoring and non-secret VPN inputs.
+`ansible_host` is management only; WireGuard uses an explicit relay `evpn_wireguard_endpoint_ip`.
 
 ## Teardown
 
@@ -149,8 +151,9 @@ resources.
 ## Required variables
 
 See each role's `meta/argument_specs.yml` for its full schema. The shared
-ones (`tunnel`, `bgp`, `evpn_stretches`) are normally set once in
-`inventory/group_vars/all.yml`. Notably:
+ones (`evpn_transport_type`, `evpn_bgp_workload_asn`, `evpn_stretches`) are normally set once in
+`inventory/group_vars/all.yml`. Set `evpn_bgp_ip`, `evpn_bgp_asn`, trunk and monitoring settings per host;
+keep `evpn_aws_vpn_bgp_asn` under `onprem`. Notably:
 
 - **`evpn_aws_admin_cidr`** has no safe default — `evpn_aws_infra`
   fails closed until you set it, unless you explicitly set
@@ -192,13 +195,13 @@ specifically:
   inventory image tag.
 - Replaced hardcoded WireGuard `AllowedIPs` CIDRs with values derived from
   `evpn_stretches` (server side) and the
-  `infra_vpc_cidr`/`workload_vpc_cidr`/`ocp_pod_network_cidr` variables
+  `evpn_aws_infra_vpc_cidr`/`evpn_aws_workload_vpc_cidr`/`ocp_pod_network_cidr` variables
   (client side) — all three default to their previous hardcoded values if
   left unset.
 - Replaced `/24`-assumption bridge-SVI and namespace-IP derivations
   (`ansible.utils.ipaddr`/`ipmath` now read the actual prefix length from each
   stretch's `subnet`) and the regex-derived on-prem tunnel `/24` (now the
-  explicit `tunnel.network_cidr` variable, defaulting to the previous
+  explicit `evpn_transport_network_cidr` variable, defaulting to the previous
   `10.44.44.0/24`) — so non-`/24` evpn_stretches and tunnel subnets are no longer
   silently mishandled.
 - Added `ansible.utils` (used via `ipsubnet` but undeclared) to

@@ -7,17 +7,6 @@
   ansible.builtin.set_fact:
     _evpn_cloud_infra_onprem_peers: >-
       {{ _evpn_cloud_infra_onprem_peers +
-         [{'name': item, 'ip': hostvars[item].tunnel.onprem_ip,
-           'asn': hostvars[item].bgp.onprem_asn, 'bfd': groups['onprem'] | length == 2}] }}
+         [{'name': item, 'ip': hostvars[item].evpn_bgp_ip,
+           'asn': hostvars[item].evpn_bgp_asn, 'bfd': groups['onprem'] | length == 2}] }}
   loop: "{{ groups.get('onprem', []) }}"
-
-# A standalone relay without appliance inventory can peer with one appliance.
-# In a fabric inventory, the appliance host vars are the source for each peer.
-- name: Use the configured peer for a standalone relay
-  ansible.builtin.set_fact:
-    _evpn_cloud_infra_onprem_peers:
-      - name: onprem-appliance
-        ip: "{{ tunnel.onprem_ip }}"
-        asn: "{{ bgp.onprem_asn }}"
-        bfd: false
-  when: not groups.get('onprem', [])

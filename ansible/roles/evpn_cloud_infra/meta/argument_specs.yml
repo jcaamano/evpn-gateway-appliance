@@ -3,7 +3,7 @@ argument_specs:
   main:
     short_description: Configure the cloud-side EVPN relay (terminates WireGuard, if used, and configures FRR).
     description:
-      - Terminates WireGuard from the on-prem appliance (with ipsec, the AWS VPN
+      - Terminates WireGuard from the on-prem appliance (with aws_vpn, the AWS VPN
         ends at the TGW instead) and configures FRR as a route relay (not a
         VTEP) between the on-prem appliance and the workload-side VTEPs, using
         attribute-unchanged next-hop so VTEP IPs are preserved end-to-end.
@@ -21,60 +21,40 @@ argument_specs:
         type: str
         required: true
         description: Private IP of the host this role runs on; used as the FRR relay's BGP router-id.
-      tunnel:
-        type: dict
+      evpn_transport_type:
+        type: str
         required: true
-        required_if:
-          - [type, wireguard, [cloud_ip, port]]
-        description: >-
-          Transport configuration parameters for the tunnel between on-prem and
-          cloud; type, onprem_ip, cloud_ip, port and network_cidr are used to
-          configure the transport endpoint and the FRR relay.
-        options:
-          type:
-            type: str
-            required: true
-            choices: [wireguard, aws_vpn, direct-connect]
-            description: Shared fabric transport selector. This role configures the WireGuard endpoint only; other transports are provided separately.
-          onprem_ip:
-            type: str
-            required: true
-            description: Tunnel address of the on-prem appliance. Used as the FRR relay's BGP neighbor (with ipsec, every appliance's).
-          cloud_ip:
-            type: str
-            description: Tunnel address of the infra relay. Used as the WireGuard server's local address.
-          port:
-            type: int
-            description: WireGuard listen port. Set on the WireGuard server interface.
-          network_cidr:
-            type: str
-            default: 10.44.44.0/24
-            description: CIDR covering the tunnel addresses (onprem_ip and cloud_ip). Its prefix length sets the WireGuard interface address.
-          mtu_mode:
-            type: str
-            choices: [safe, unsafe]
-            description: Intended underlay MTU regime. Part of the shared playbook configuration model; not used by this role.
-      bgp:
-        type: dict
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Shared fabric transport selector. This role configures the WireGuard endpoint only; other transports are provided separately.
+      evpn_wireguard_tunnel_ip:
+        type: str
+        description: WireGuard interface IPv4 address including its prefix.
+      evpn_transport_mtu_mode:
+        type: str
+        choices: [safe, unsafe]
+        description: Intended underlay MTU regime; implementation remains pending.
+      evpn_wireguard_endpoint_ip:
+        type: str
+        description: Outer WireGuard endpoint IPv4 address used by the appliance.
+      evpn_wireguard_port:
+        type: int
+        description: WireGuard listen port. Set on the WireGuard server interface.
+      evpn_transport_network_cidr:
+        type: str
+        default: 10.44.44.0/24
+        description: CIDR covering the hosts' evpn_bgp_ip values. Its prefix length sets the WireGuard interface address.
+      evpn_bgp_asn:
+        type: int
         required: true
-        description: ASNs and limits for the three-tier BGP EVPN fabric.
-        options:
-          onprem_asn:
-            type: int
-            required: true
-            description: BGP ASN of the on-prem appliance.
-          infra_asn:
-            type: int
-            required: true
-            description: BGP ASN of the infra relay.
-          workload_asn:
-            type: int
-            required: true
-            description: BGP ASN of the workload VTEP.
-          max_prefix:
-            type: int
-            default: 1000
-            description: Defensive maximum-prefix limit applied to EVPN neighbors.
+        description: BGP ASN of the infra relay.
+      evpn_bgp_workload_asn:
+        type: int
+        required: true
+        description: Shared BGP ASN of the workload-side VTEPs.
+      evpn_bgp_max_prefix:
+        type: int
+        default: 1000
+        description: Defensive maximum-prefix limit applied to EVPN neighbors.
       evpn_stretches:
         type: list
         elements: dict
@@ -104,5 +84,5 @@ argument_specs:
     description:
       - >-
         Checks the same input contract as main, followed by the role's semantic
-        assertions. Requires this role's inputs, but not a complete fabric inventory.
+        assertions. Requires this role's inputs and inventory peer metadata.
     options: *role_options

@@ -14,13 +14,13 @@
 
 - name: Generate/load WireGuard keys
   ansible.builtin.include_tasks: wireguard_keys.yml
-  when: tunnel.type == 'wireguard'
+  when: evpn_transport_type == 'wireguard'
 
 - name: Install packages (skipped on bootc images)
   ansible.builtin.dnf:
     name: >-
       {{ ['podman', 'tcpdump', 'traceroute', 'mtr', 'bind-utils']
-         + (['wireguard-tools'] if tunnel.type == 'wireguard' else []) }}
+         + (['wireguard-tools'] if evpn_transport_type == 'wireguard' else []) }}
     state: present
   when: ansible_facts.pkg_mgr in ['dnf', 'dnf5', 'yum']
 
@@ -42,14 +42,14 @@
     dest: /etc/wireguard/wg0.conf
     mode: "0600"
   notify: Restart WireGuard
-  when: tunnel.type == 'wireguard'
+  when: evpn_transport_type == 'wireguard'
 
 - name: Enable and start WireGuard
   ansible.builtin.systemd:
     name: wg-quick@wg0
     state: started
     enabled: true
-  when: tunnel.type == 'wireguard'
+  when: evpn_transport_type == 'wireguard'
 
 # A host switched from WireGuard would otherwise keep wg0 and its routes, which shadow the new transport.
 - name: Stop and disable WireGuard for other transports
@@ -59,7 +59,7 @@
     enabled: false
   register: _evpn_cloud_infra_wg_off
   failed_when: _evpn_cloud_infra_wg_off.failed and 'Could not find' not in (_evpn_cloud_infra_wg_off.msg | default(''))
-  when: tunnel.type != 'wireguard'
+  when: evpn_transport_type != 'wireguard'
 
 - name: Clean up any stale VXLAN/bridge interfaces
   ansible.builtin.shell: |

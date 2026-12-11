@@ -1,5 +1,5 @@
 # Managed by Ansible — do not edit manually
-{% for t in evpn_onprem_appliance_ipsec.tunnels | sort(attribute='inside_cidr') %}
+{% for t in evpn_aws_vpn_tunnels | sort(attribute='inside_cidr') %}
 conn ega-aws-{{ loop.index }}
     keyexchange=ikev2
     authby=secret
@@ -14,7 +14,7 @@ conn ega-aws-{{ loop.index }}
     retransmit-timeout=40s
     auto=start
     left=%defaultroute
-    leftid={{ evpn_onprem_appliance_ipsec.customer_gateway_ip }}
+    leftid={{ evpn_aws_vpn_customer_gateway_ip }}
     right={{ t.outside_ip }}
     rightid={{ t.outside_ip }}
     leftsubnet=0.0.0.0/0

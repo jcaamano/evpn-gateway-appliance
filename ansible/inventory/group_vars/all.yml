@@ -2,23 +2,20 @@
 # ── Tunnel ────────────────────────────────────────────────────
 # Supported types:
 #   wireguard      — dev/test, terminates on infra EC2
-#   ipsec          — AWS VPN on TGW; on-prem Libreswan + FRR (not yet qualified)
+#   aws_vpn        — Site-to-Site VPN, TGW cloud-side, Libreswan on-prem
+#                    requires on-prem public IP for Customer Gateway
 #   direct-connect — production, DX partner + jumbo MTU
 #
 # MTU modes:
 #   safe           — underlay MTU ≥ 1550, no clamping (default)
 #   unsafe         — underlay MTU < 1550, TCP MSS clamping + DF bit,
 #                    UDP > MTU is dropped, live migration will not work
-tunnel:
-  type: wireguard          # or 'aws_vpn' or 'direct-connect'
-  mtu_mode: unsafe         # safe requires underlay MTU ≥ 1550
-  onprem_ip: 10.44.44.1    # WG: tunnel address. IPSec/DX: VTEP loopback
-  cloud_ip: 10.44.44.2     # WG: tunnel address. IPSec/DX: ignored
-  # Optional (defaults to this value if unset); covers onprem_ip/cloud_ip.
-  # Update if you change onprem_ip/cloud_ip off their defaults — it is not
-  # derived automatically.
-  network_cidr: 10.44.44.0/24
-  port: 51820              # WG only
+evpn_transport_type: wireguard          # or 'aws_vpn' or 'direct-connect'
+evpn_transport_mtu_mode: unsafe         # safe requires underlay MTU ≥ 1550
+# Optional; covers each host's evpn_bgp_ip (configured in hosts.yml.j2).
+# Update if you change those addresses off their defaults — it is not derived automatically.
+evpn_transport_network_cidr: 10.44.44.0/24
+evpn_wireguard_port: 51820              # WG only
 
 # ── Fabric peer hostnames ───────────────────────────────────────
 # Must name an actual host in the cloud_infra inventory group.
@@ -26,19 +23,14 @@ infra_relay_host: infra-router
 
 # ── Cloud network CIDRs (shared by evpn_aws_infra provisioning and the onprem WireGuard client's AllowedIPs) ──
 # All optional — templates fall back to these same values if left unset; set here once to keep both roles in sync if you change them.
-infra_vpc_cidr: 10.100.0.0/16
-workload_vpc_cidr: 10.200.0.0/16
+evpn_aws_infra_vpc_cidr: 10.100.0.0/16
+evpn_aws_workload_vpc_cidr: 10.200.0.0/16
 ocp_pod_network_cidr: 10.128.0.0/16  # OCP pod network in the workload VPC; override to match your cluster (OpenShift default cluster network is 10.128.0.0/14).
 
 # ── BGP ───────────────────────────────────────────────────────
-bgp:
-  onprem_asn: 65044
-  infra_asn: 65100
-  workload_asn: 65200
-  # max_prefix: 1000   # Defensive backstop only; defaults to 1000 if omitted (source-audit.md §1).
-
-# IPsec: set evpn_aws_vpn_customer_gateway_ip (per host in host_vars/ for several appliances).
-# Each customer gateway uses bgp.onprem_asn.
+# Host ASNs are in hosts.yml.j2.
+evpn_bgp_workload_asn: 65200
+# evpn_bgp_max_prefix is host-scoped; defaults to 1000 if omitted (source-audit.md §1).
 
 # ── VLAN Stretches ────────────────────────────────────────────
 evpn_stretches:
@@ -61,9 +53,7 @@ evpn_stretches:
     cloud_gateway: 10.42.3.2
 
 # ── Monitoring ────────────────────────────────────────────────
-monitoring:
-  frr_exporter: true
-  node_exporter: true
+# Host-scoped evpn_monitoring_frr_exporter and evpn_monitoring_node_exporter default to true.
 
 # ── AWS admin-plane access (evpn_aws_infra role) ───────────────
 # evpn_aws_admin_cidr: 203.0.113.4/32   # required by provision-aws.yml, no safe default (source-audit.md §1).

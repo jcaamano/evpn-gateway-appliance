@@ -12,91 +12,50 @@ argument_specs:
         type: str
         required: true
         description: Inventory hostname of the infra-VPC relay; WireGuard uses its ansible_host, IPsec EVPN uses its evpn_bgp_ip.
-      evpn_onprem_appliance_ipsec:
+      evpn_aws_vpn_tunnels:
         # The automatic role validation action prints type errors without censoring no_log values.
         # Document the schema here, but check it with secret-safe assertions under no_log in tasks/ipsec.yml.
         type: raw
         no_log: true
         description: >-
-          Secret AWS VPN handoff, required for tunnel.type ipsec. Supply this appliance's entry of the
-          evpn_aws_infra_vpn fact or an equivalent dict through Ansible Vault; never log or cache it.
-        options:
-          customer_gateway_ip:
-            type: str
-            required: true
-            description: Customer gateway static public IPv4 address, used as the Libreswan leftid (also behind NAT).
-          tunnels:
-            type: list
-            elements: dict
-            required: true
-            description: Exactly two distinct AWS tunnels with /30 inside networks in 169.254.0.0/16.
-            options:
-              outside_ip:
-                type: str
-                required: true
-                description: AWS public IPv4 endpoint, used as right and rightid.
-              inside_cidr:
-                type: str
-                required: true
-                description: Canonical tunnel /30; tunnels are numbered ega-aws-1/2 and ipsec1/2 by this field, sorted as strings.
-              aws_bgp_asn:
-                type: int
-                required: true
-                description: AWS gateway BGP ASN, distinct from bgp.onprem_asn.
-              cgw_bgp_asn:
-                type: int
-                required: true
-                description: Customer gateway BGP ASN; must equal bgp.onprem_asn.
-              secret_preshared_key:
-                type: str
-                required: true
-                no_log: true
-                description: Secret PSK from AWS (32 characters); 16-64 of [A-Za-z0-9._] (AWS allows 8, Libreswan in FIPS mode needs 16), not starting with 0.
-      tunnel:
-        type: dict
+          Exactly two tunnel records with inside_cidr, outside_ip and secret_preshared_key.
+          deploy.yml fetches missing endpoints and keys from AWS by inside_cidr; explicit Ansible Vault records
+          are also supported. Never log or cache keys. Tunnels are numbered by inside_cidr, sorted as strings.
+      evpn_aws_vpn_customer_gateway_ip:
+        type: str
+        description: Customer gateway static public IPv4 address, also used as the Libreswan leftid behind NAT.
+      evpn_aws_vpn_bgp_asn:
+        type: int
+        description: Shared AWS transit gateway BGP ASN, distinct from the appliance ASN.
+      evpn_transport_type:
+        type: str
         required: true
-        required_if:
-          - [type, direct-connect, [cloud_ip]]
-          - [type, wireguard, [port, cloud_ip]]
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Shared fabric transport selector; Direct Connect's underlay is provided separately.
+      evpn_transport_mtu_mode:
+        type: str
+        choices: [safe, unsafe]
+        description: Intended underlay MTU regime; implementation remains pending.
+      evpn_bgp_ip:
+        type: str
+        required: true
+        description: Shared EVPN BGP address, router ID and VXLAN endpoint, without a prefix.
+      evpn_wireguard_tunnel_ip:
+        type: str
+        description: WireGuard interface IPv4 address including its prefix; the address must equal evpn_bgp_ip.
+      evpn_wireguard_port:
+        type: int
+        description: Shared WireGuard listen port.
+      evpn_transport_network_cidr:
+        type: str
+        default: 10.44.44.0/24
         description: >-
-          Transport configuration parameters for the tunnel between on-prem and
-          cloud; type, onprem_ip, cloud_ip, port and network_cidr are used to
-          configure the transport endpoint and the FRR VTEP.
-        options:
-          type:
-            type: str
-            required: true
-            choices: [wireguard, aws_vpn, direct-connect]
-            description: >-
-              Shared fabric transport selector. This role configures the WireGuard and IPsec endpoints;
-              direct-connect's underlay is provided separately.
-          onprem_ip:
-            type: str
-            required: true
-            description: Address of the on-prem appliance's VTEP (with WireGuard, also its tunnel address); also the BGP router-id.
-          cloud_ip:
-            type: str
-            description: WireGuard tunnel address of the infra relay. IPsec uses the relay evpn_bgp_ip instead.
-          port:
-            type: int
-            description: WireGuard listen port. Used as the endpoint port to the infra relay.
-          network_cidr:
-            type: str
-            default: 10.44.44.0/24
-            description: >-
-              CIDR covering the tunnel addresses (onprem_ip and cloud_ip). Sets
-              the WireGuard interface address prefix and the FRR BGP network
-              statement and blackhole route; with ipsec, the only prefix
-              advertised to AWS.
-          mtu_mode:
-            type: str
-            choices: [safe, unsafe]
-            description: Intended underlay MTU regime. Part of the shared playbook configuration model; not used by this role.
-      infra_vpc_cidr:
+          Advertised transport network.
+      evpn_aws_infra_vpc_cidr:
         type: str
         default: 10.100.0.0/16
         description: CIDR of the infra VPC; routed to the cloud over the tunnel.
-      workload_vpc_cidr:
+      evpn_aws_workload_vpc_cidr:
         type: str
         default: 10.200.0.0/16
         description: CIDR of the workload VPC; routed to the cloud over the tunnel.
@@ -142,27 +101,18 @@ argument_specs:
         description: >-
           Name of the tagged VLAN trunk interface to attach. The role enslaves it
           to the trunk bridge and builds a per-stretch VLAN sub-interface on it.
-      bgp:
-        type: dict
+      evpn_bgp_asn:
+        type: int
         required: true
-        description: ASNs and limits for the three-tier BGP EVPN fabric.
-        options:
-          onprem_asn:
-            type: int
-            required: true
-            description: BGP ASN of the on-prem appliance.
-          infra_asn:
-            type: int
-            required: true
-            description: BGP ASN of the infra relay.
-          workload_asn:
-            type: int
-            required: true
-            description: BGP ASN of the workload VTEP.
-          max_prefix:
-            type: int
-            default: 1000
-            description: Defensive maximum-prefix limit applied to EVPN neighbors.
+        description: BGP ASN of the on-prem appliance and its AWS customer gateway.
+      evpn_bgp_workload_asn:
+        type: int
+        required: true
+        description: Shared BGP ASN of the workload-side VTEPs.
+      evpn_bgp_max_prefix:
+        type: int
+        default: 1000
+        description: Defensive maximum-prefix limit applied to EVPN neighbors.
   validate:
     short_description: Validate the on-prem appliance inputs without changing the host.
     description:

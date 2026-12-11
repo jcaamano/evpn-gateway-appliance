@@ -30,16 +30,20 @@ provisioner:
     group_vars:
       all:
         infra_relay_host: ega-teardown-relay
-        evpn_trunk_interface: trunk0
-        tunnel:
-          type: wireguard
-          onprem_ip: 10.44.44.1
-          cloud_ip: 10.44.44.2
-          port: 51820
-        bgp: {onprem_asn: 65044, infra_asn: 65100, workload_asn: 65200}
+        evpn_bgp_workload_asn: 65200
+        evpn_transport_type: wireguard
+        evpn_wireguard_port: 51820
         evpn_stretches:
           - {vlan: 100, name: production, subnet: 10.42.1.0/24, onprem_gateway: 10.42.1.1, cloud_gateway: 10.42.1.2}
     host_vars:
+      ega-teardown-onprem:
+        evpn_trunk_interface: trunk0
+        evpn_bgp_ip: 10.44.44.1
+        evpn_wireguard_tunnel_ip: 10.44.44.1/24
+        evpn_bgp_asn: 65044
       ega-teardown-relay:
+        evpn_wireguard_tunnel_ip: 10.44.44.2/24
+        evpn_wireguard_endpoint_ip: 192.0.2.2
+        evpn_bgp_asn: 65100
         ansible_host: ega-teardown-relay
         evpn_bgp_ip: 10.100.0.1
