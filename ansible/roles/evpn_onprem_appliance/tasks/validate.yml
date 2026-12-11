@@ -9,6 +9,11 @@
 # play changes a host; that entry point declares the same types and required values as main. Keep
 # this file to controller-side assertions, without depending on target-host changes.
 
+- name: Require one cloud infra relay in inventory
+  ansible.builtin.assert:
+    that: groups.get('cloud_infra', []) | length == 1
+    fail_msg: Define exactly one relay host in cloud_infra.
+
 - name: Validate the relay's transport IP and BGP ASN from inventory
   ansible.builtin.validate_argument_spec:
     argument_spec:

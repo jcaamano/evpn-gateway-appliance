@@ -6,7 +6,7 @@ Tasks are conditional on inventory group membership, so it's safe to apply
 to `hosts: all` (see `playbooks/health-check.yml`).
 
 See [`meta/argument_specs.yml`](meta/argument_specs.yml) for the full input
-schema (`evpn_stretches`, `tunnel`).
+schema (`evpn_stretches`, `evpn_transport_type`).
 
 No infrastructure changes are made by this role.
 
