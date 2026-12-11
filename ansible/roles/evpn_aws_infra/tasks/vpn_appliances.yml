@@ -9,6 +9,7 @@
       {%- set _ = out.append({
             'customer_gateway_ip': hv.evpn_aws_vpn_customer_gateway_ip | default(evpn_aws_vpn_customer_gateway_ip, true) | default('', true),
             'customer_gateway_asn': hv.evpn_bgp_asn | default(evpn_bgp_asn) | int,
+            'aws_bgp_asn': hv.evpn_aws_vpn_bgp_asn | default(evpn_aws_vpn_bgp_asn) | int,
             'tunnel_inside_cidrs': hv.evpn_aws_vpn_tunnels | default(evpn_aws_vpn_tunnels) | map(attribute='inside_cidr') | list}) -%}
       {%- endfor -%}
       {{ out }}

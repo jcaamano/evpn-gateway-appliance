@@ -79,6 +79,22 @@
     transit_gateway_ids: "{{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections | map(attribute='transit_gateway_id') | unique | list }}"
   register: _evpn_aws_infra_vpn_handoff_tgw
 
+- name: Require the configured tunnel networks and AWS ASN to match the handoff
+  ansible.builtin.assert:
+    that:
+      - _vpn.options.tunnel_options | map(attribute='tunnel_inside_cidr') | sort == item.tunnel_inside_cidrs | sort
+      - _tgw.options.amazon_side_asn | int == item.aws_bgp_asn
+    fail_msg: The AWS tunnel inside networks or transit gateway ASN differ from the inventory; correct it or reprovision.
+  loop: "{{ _evpn_aws_infra_vpn_appliances }}"
+  vars:
+    _vpn: >-
+      {{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections
+         | selectattr('tags.Name', 'equalto', evpn_aws_project_name ~ '-vpn-' ~ item.customer_gateway_ip) | first }}
+    _tgw: >-
+      {{ _evpn_aws_infra_vpn_handoff_tgw.transit_gateways
+         | selectattr('transit_gateway_id', 'equalto', _vpn.transit_gateway_id) | first }}
+  no_log: true
+
 - name: Set VPN handoff
   ansible.builtin.set_fact:
     evpn_aws_infra_vpn: >-

@@ -33,12 +33,13 @@
   ansible.builtin.assert:
     that:
       - _evpn_aws_infra_vpn_appliances | length <= 2
+      - _evpn_aws_infra_vpn_appliances | map(attribute='aws_bgp_asn') | unique | length == 1
       - _evpn_aws_infra_vpn_appliances | map(attribute='customer_gateway_asn') | unique | length == _evpn_aws_infra_vpn_appliances | length
       - _evpn_aws_infra_vpn_appliances | map(attribute='customer_gateway_ip') | unique | length == _evpn_aws_infra_vpn_appliances | length
       - _cidrs | unique | length == _cidrs | length
     fail_msg: >-
       Define one appliance or a multihoming pair with distinct evpn_bgp_asn values, customer gateway IPs
-      and two tunnel inside networks per appliance, set in host variables.
+      and two tunnel inside networks per appliance, set in host variables, and one shared evpn_aws_vpn_bgp_asn under onprem.
   vars:
     _cidrs: "{{ _evpn_aws_infra_vpn_appliances | map(attribute='tunnel_inside_cidrs') | flatten }}"
 

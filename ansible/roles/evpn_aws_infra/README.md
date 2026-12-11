@@ -62,7 +62,8 @@ This entry point creates no AWS resources; set `evpn_aws_region`,
 `evpn_aws_project_name` and each appliance's customer gateway IP and ASN to the
 provisioned values, and run it on localhost with `connection: local` and `become: false`. The
 `deploy.yml` playbook reads this handoff only when an `aws_vpn` appliance's
-`evpn_aws_vpn_tunnels` records lack endpoints or keys. It matches tunnels by `inside_cidr` and fills `outside_ip` and
+`evpn_aws_vpn_tunnels` records lack endpoints or keys. It verifies the live inside CIDRs and TGW ASN
+against inventory, matches tunnels by `inside_cidr`, and fills `outside_ip` and
 `secret_preshared_key` without replacing explicitly supplied fields. Complete Ansible Vault records
 skip AWS lookup. The secret `evpn_aws_infra_vpn` fact remains keyed by customer gateway IP;
 each entry contains `customer_gateway_ip` and `tunnels`. The handoff is kept in memory with `no_log`,
