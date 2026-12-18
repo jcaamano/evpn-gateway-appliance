@@ -27,20 +27,19 @@ dependencies:
   ansible.utils: ">=6.0.2"   # IP filters; 'public' needs >=4 with netaddr 1.x, subnet_of >=6.0.2 on Python 3.14.
   kubernetes.core: ">=2.4.0"  # k8s_info for OCP frr-k8s peer discovery in the cloud infra role.
 
-# Deny-list, no negation — keep lab/dev-only paths out of the published tarball (source-audit.md §0).
-build_ignore:
-  # Directory patterns must NOT have a trailing slash — ansible-galaxy matches
-  # build_ignore with fnmatch, and "inventory/" fails to match the directory,
-  # which would ship inventory/ (lab IPs) and .wg-keys/ (private keys).
-  - inventory
-  - ansible.cfg
-  - .wg-keys
-  - "*.retry"
-  - .github
-  - .ansible-lint
-  - .yamllint
-  - tools
-  - .ansible
-  # Molecule scenarios are lab-heavy (rootful, real-kernel; run via test/e2e/run_molecule.sh);
-  # they are CI content under extensions/molecule, not part of the shipped collection.
-  - extensions
+# Explicit inclusions keep local inventory, keys and lab/CI content out of the tarball
+# (source-audit.md §0). Building from source requires the Python distlib library.
+manifest:
+  omit_default_directives: true
+  directives:
+    - include README.md LICENSE bindep.txt requirements.txt
+    - include inventory/example.yml
+    - recursive-include meta **
+    - recursive-include roles **
+    - recursive-include playbooks **
+    - recursive-include plugins **
+    - recursive-include docs **
+    - recursive-include changelogs **
+    - recursive-include tests/sanity **
+    - global-exclude /.* */.*/** /__pycache__ */__pycache__/**
+    - global-exclude *.pyc *.pyo *.retry *.bak *~ *.swp
