@@ -1,6 +1,6 @@
 ---
-# Shared fabric config for the emulated e2e, mirroring the collection's own
-# inventory/group_vars/all.yml.
+# Shared fabric config for the emulated WireGuard e2e, independent of the collection's
+# documentation inventory/example.yml (HA IPsec).
 
 evpn_transport_type: wireguard
 evpn_transport_mtu_mode: unsafe

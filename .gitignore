@@ -3,7 +3,9 @@ __pycache__/
 
 # Generated locally when running the ansible/ collection from a source
 # checkout; never commit real host IPs/keys (source-audit.md §0).
-ansible/inventory/hosts.yml
+# Keep only the documentation example under inventory.
+/ansible/inventory/*
+!/ansible/inventory/example.yml
 ansible/.wg-keys/
 ansible/**/*.retry
 

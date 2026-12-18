@@ -1,0 +1,179 @@
+---
+# Documentation example: all-active multihoming over AWS Site-to-Site IPsec,
+# with two on-premises EGA instances and two cloud EGA relay instances.
+# Kept in one file for documentation; a deployment inventory would typically span multiple files.
+# Reserve aws.generated.yml for AWS provisioning output; do not use it for user-maintained settings.
+# Replace the synthetic values before use; this is not a ready-to-deploy inventory.
+# See roles/*/meta/argument_specs.yml for variable details.
+
+all:
+  vars:
+    # --- AWS ---
+    # Used for AWS provisioning/teardown and the corresponding VPN lookup (if 'aws_vpn' transport)
+    # AWS API calls run on the Ansible controller using its AWS credentials.
+    # evpn_aws_region: eu-west-1  # AWS region for provisioning, VPN lookup and telemetry.
+    evpn_aws_project_name: example-ega  # Deployment-specific AWS resource prefix and Project tag.
+
+    # Used only for AWS provisioning.
+    # FIXME: provision_aws creates only one relay, not an HA pair; prepare the second relay separately.
+    evpn_aws_admin_cidr: 198.51.100.200/32  # Permitted SSH source network; no safe default.
+    evpn_aws_ssh_key_name: example-existing-key  # Existing EC2 SSH key pair; replace the lab default.
+    evpn_aws_ami: ami-REPLACE_ME  # Select an AMI with the EGA runtime; the default lookup is plain CentOS.
+    # evpn_aws_instance_type: t3.small  # EC2 router instance type.
+    # evpn_aws_allow_open_admin_cidr: false  # Keep admin ingress restricted; true is for disposable labs only.
+
+    # General deployment inputs; match the VPC CIDRs whether infrastructure is new or existing.
+    # evpn_aws_infra_vpc_cidr: 10.100.0.0/16  # Infra VPC; must contain both relay BGP addresses.
+    # evpn_aws_workload_vpc_cidr: 10.200.0.0/16  # Workload VPC; must contain all OpenShift VTEP addresses.
+
+    # --- Transport ---
+    # Available transports: 'aws_vpn' (AWS Site-to-Site IPsec), 'wireguard' (WireGuard),
+    # and 'direct-connect' (externally configured routed underlay).
+    # WireGuard requires a single appliance and a single relay.
+    evpn_transport_type: aws_vpn  # AWS Site-to-Site VPN (Libreswan on each appliance).
+    evpn_preflight_accept_internet_mode_limits: true  # Required acceptance of internet latency/loss and MTU limits.
+    # OpenShift CUDN and on-premises VLAN IP MTU: <= 1388 for 'aws_vpn', <= 1370 for 'wireguard'.
+    # For 'direct-connect', allow for VXLAN overhead within the underlay path MTU; preflight does not check it.
+    # evpn_preflight_workload_mtu: 0  # 0 discovers via the controller's KUBECONFIG; or set the largest stretch IP MTU explicitly.
+    # evpn_transport_mtu_mode: safe  # TODO: not implemented.
+
+    # --- AWS VPN ---
+    # Used only with 'aws_vpn' transport.
+    # evpn_aws_vpn_bgp_asn: 64512  # TGW ASN; looked up from AWS if omitted, or set explicitly for a complete VPN handoff.
+    # evpn_aws_vpn_health_check: true  # Enable AWS VPN telemetry during health checks; enabled by default for 'aws_vpn'.
+
+    # --- WireGuard ---
+    # Used only with 'wireguard' transport.
+    # evpn_wireguard_port: 51820  # WireGuard UDP listen port.
+
+    # --- BGP ---
+    # Shared EVPN peering settings for on-premises appliances, cloud relays and OpenShift nodes.
+    evpn_bgp_workload_asn: 65200  # OpenShift nodes' ASN; must differ from appliance and relay ASNs.
+    # evpn_bgp_max_prefix: 1000  # Maximum EVPN prefixes accepted per neighbor.
+    # evpn_bgp_workload_namespace: openshift-frr-k8s  # Namespace used to discover OpenShift peers.
+    # evpn_bgp_workload_label: app=frr-k8s  # Pod selector used to discover OpenShift peers.
+
+    # --- VLAN stretches ---
+    # VLANs extended between the on-premises network and OpenShift through EVPN/VXLAN.
+    evpn_stretches:  # Shared by both appliances, including the anycast gateway.
+      - vlan: 100  # Tagged access VLAN; VNI is 10000 + vlan.
+        name: applications  # Unique stretch name.
+        subnet: 203.0.113.0/24  # Canonical stretch subnet.
+        onprem_gateway: 203.0.113.1  # Shared gateway address within the stretch subnet.
+
+    # --- Monitoring and health checks ---
+    # evpn_monitoring_frr_exporter: true  # Enable the image's FRR metrics service.
+    # evpn_monitoring_node_exporter: true  # Enable the image's node exporter service.
+    # evpn_health_check_workload: false  # Also health-check workload-dependent EVPN state when enabled.
+
+  children:
+    # --- On-premises appliances ---
+    # Exactly two appliances enable all-active multihoming; one pair per EVPN domain.
+    onprem:
+      vars:
+        # --- Connection ---
+        # SSH access shared by this group.
+        ansible_user: example-admin  # SSH user with privilege escalation.
+
+      hosts:
+        appliance-a:
+          # --- Connection ---
+          # Management address used by Ansible.
+          ansible_host: 192.0.2.10  # Management address.
+
+          # --- BGP ---
+          # EVPN peering identity for this host.
+          evpn_bgp_ip: 192.0.2.1  # Unique BGP address and router ID.
+          evpn_bgp_asn: 65044  # Appliance/customer gateway ASN; distinct from the other fabric ASNs and TGW.
+
+          # --- VLAN trunk ---
+          # Physical access link for the shared stretches.
+          evpn_trunk_interface: enp2s0  # VLAN trunk interface.
+
+          # --- AWS VPN ---
+          # AWS VPN identity and tunnel networks for this appliance.
+          evpn_aws_vpn_customer_gateway_ip: 198.51.100.10  # Appliance's static public IP.
+          evpn_aws_vpn_tunnels:  # Exactly two tunnels per appliance; CIDRs must be unique across the TGW.
+            - inside_cidr: 169.254.10.0/30  # First tunnel's canonical, non-reserved link-local /30.
+              # outside_ip: 198.51.100.100  # AWS endpoint; looked up from AWS if omitted.
+              # secret_preshared_key: "{{ vault_appliance_a_tunnel_1_psk }}"  # PSK from Ansible Vault; looked up from AWS if omitted.
+            - inside_cidr: 169.254.11.0/30  # Second tunnel's canonical, non-reserved link-local /30.
+              # outside_ip: 198.51.100.101  # AWS endpoint; looked up from AWS if omitted.
+              # secret_preshared_key: "{{ vault_appliance_a_tunnel_2_psk }}"  # PSK from Ansible Vault; looked up from AWS if omitted.
+
+          # --- WireGuard ---
+          # Used only with 'wireguard' transport.
+          # evpn_wireguard_tunnel_ip: 192.0.2.1/24  # Interface address/prefix; address must equal evpn_bgp_ip.
+
+        appliance-b:
+          # --- Connection ---
+          # Management address used by Ansible.
+          ansible_host: 192.0.2.11  # Management address.
+
+          # --- BGP ---
+          # EVPN peering identity for this host.
+          evpn_bgp_ip: 192.0.2.2  # Unique BGP address and router ID.
+          evpn_bgp_asn: 65045  # Appliance/customer gateway ASN; distinct from the other fabric ASNs and TGW.
+
+          # --- VLAN trunk ---
+          # Physical access link for the shared stretches.
+          evpn_trunk_interface: enp2s0  # VLAN trunk interface.
+
+          # --- AWS VPN ---
+          # AWS VPN identity and tunnel networks for this appliance.
+          evpn_aws_vpn_customer_gateway_ip: 198.51.100.11  # Appliance's static public IP.
+          evpn_aws_vpn_tunnels:  # Exactly two tunnels per appliance; CIDRs must be unique across the TGW.
+            - inside_cidr: 169.254.12.0/30  # First tunnel's canonical, non-reserved link-local /30.
+              # outside_ip: 198.51.100.102  # AWS endpoint; looked up from AWS if omitted.
+              # secret_preshared_key: "{{ vault_appliance_b_tunnel_1_psk }}"  # PSK from Ansible Vault; looked up from AWS if omitted.
+            - inside_cidr: 169.254.13.0/30  # Second tunnel's canonical, non-reserved link-local /30.
+              # outside_ip: 198.51.100.103  # AWS endpoint; looked up from AWS if omitted.
+              # secret_preshared_key: "{{ vault_appliance_b_tunnel_2_psk }}"  # PSK from Ansible Vault; looked up from AWS if omitted.
+
+    # --- Cloud relays ---
+    # Both relays peer with both appliances and the OpenShift nodes.
+    # AWS provisioning writes a single host, 'infra-router', in this group to aws.generated.yml.
+    # That file supplies ansible_host, evpn_bgp_ip and evpn_wireguard_endpoint_ip;
+    # the remaining relay settings are user-maintained.
+    cloud_infra:
+      vars:
+        # --- Connection ---
+        # SSH access shared by this group.
+        ansible_user: example-admin  # SSH user with privilege escalation.
+      hosts:
+        relay-a:
+          # --- Connection ---
+          # Management address used by Ansible.
+          ansible_host: 198.51.100.20  # Management address.
+
+          # --- BGP ---
+          # EVPN peering identity for this host.
+          evpn_bgp_ip: 10.100.1.10  # Unique BGP address and router ID.
+          evpn_bgp_asn: 65100  # Relay ASN; distinct from appliance and workload ASNs.
+
+          # --- WireGuard ---
+          # Used only with 'wireguard' transport.
+          # evpn_wireguard_tunnel_ip: 192.0.2.2/24  # Interface address/prefix; same subnet as the appliance.
+          # evpn_wireguard_endpoint_ip: 198.51.100.20  # Public WireGuard UDP endpoint.
+
+        relay-b:
+          # --- Connection ---
+          # Management address used by Ansible.
+          ansible_host: 198.51.100.21  # Management address.
+
+          # --- BGP ---
+          # EVPN peering identity for this host.
+          evpn_bgp_ip: 10.100.2.10  # Unique BGP address and router ID.
+          evpn_bgp_asn: 65101  # Relay ASN; distinct from appliance and workload ASNs.
+
+          # --- WireGuard ---
+          # Used only with 'wireguard' transport.
+          # evpn_wireguard_tunnel_ip: 192.0.2.3/24  # Interface address/prefix; same subnet as the appliance.
+          # evpn_wireguard_endpoint_ip: 198.51.100.21  # Public WireGuard UDP endpoint.
+
+    # --- OpenShift nodes ---
+    # OpenShift nodes are discovered via KUBECONFIG when cloud_workload is absent or empty.
+    # cloud_workload:  # Optional explicit peers; Ansible does not SSH to these nodes.
+    #   hosts:
+    #     worker-a:
+    #       evpn_bgp_ip: 10.200.1.10  # Unique BGP address.

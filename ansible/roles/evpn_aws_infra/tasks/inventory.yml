@@ -1,0 +1,12 @@
+---
+# The first inventory source selects the output directory, independent of where
+# the collection is installed. A file source uses its containing directory.
+- name: Render generated AWS inventory
+  ansible.builtin.template:
+    src: aws.generated.yml.j2
+    dest: >-
+      {{ (_evpn_aws_infra_inventory_source if _evpn_aws_infra_inventory_source is directory
+          else _evpn_aws_infra_inventory_source | dirname) }}/aws.generated.yml
+    mode: "0644"
+  vars:
+    _evpn_aws_infra_inventory_source: "{{ ansible_inventory_sources | first }}"

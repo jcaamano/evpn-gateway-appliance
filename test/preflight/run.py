@@ -171,16 +171,17 @@ def main():
             rc, out = play(tmp, os.path.join(ANSIBLE, "playbooks", "provision_aws.yml"), extra)
             called = os.path.exists(os.path.join(tmp, "aws.calls"))
             results.append((name, bad(rc, out, want) or called, want + ", with no AWS call", rc, out))
-        # The shipped inventory and the role defaults leave both settings undeclared: no inventory hosts, so
-        # provisioning runs on the implicit localhost.
-        for inv in ("empty", "shipped"):
-            os.mkdir(os.path.join(tmp, inv))
-            with open(os.path.join(tmp, inv, "hosts.yml"), "w") as f:
-                f.write("all: {}\n")
-        os.symlink(os.path.join(ANSIBLE, "inventory", "group_vars"), os.path.join(tmp, "shipped", "group_vars"))
+        # The role defaults and documentation example rely on MTU discovery; no fake cluster is available.
+        # Override the example's acknowledgment to exercise its failure path before any AWS call.
+        os.mkdir(os.path.join(tmp, "empty"))
+        with open(os.path.join(tmp, "empty", "hosts.yml"), "w") as f:
+            f.write("all: {}\n")
+        os.mkdir(os.path.join(tmp, "shipped"))
+        os.symlink(os.path.join(ANSIBLE, "inventory", "example.yml"), os.path.join(tmp, "shipped", "hosts.yml"))
         for name, inv, extra, want in (
                 ("role default MTU is undeclared", "empty", vars_(evpn_transport_type="wireguard", **ACK), "Set evpn_preflight_workload_mtu"),
-                ("shipped inventory lacks the acknowledgment", "shipped", "{}", "crosses the internet"),
+                ("example inventory with acknowledgment disabled", "shipped",
+                 vars_(evpn_preflight_accept_internet_mode_limits=False), "crosses the internet"),
                 ("shipped inventory MTU is undeclared", "shipped", vars_(**ACK), "Set evpn_preflight_workload_mtu")):
             rc, out = play(tmp, os.path.join(ANSIBLE, "playbooks", "provision_aws.yml"), extra,
                            inventory=os.path.join(tmp, inv, "hosts.yml"))

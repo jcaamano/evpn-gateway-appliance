@@ -1,4 +1,0 @@
----
-evpn_bgp_ip: 10.44.44.1
-evpn_bgp_asn: 65044
-evpn_wireguard_tunnel_ip: 10.44.44.1/24
