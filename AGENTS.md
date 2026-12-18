@@ -20,6 +20,8 @@ images, an AMI and an Ansible collection. This public repository holds the colle
 - Start PR titles with a Jira key (`CORENET-1234: ...`) or `NO-JIRA:` for untracked changes;
   Tide needs one. Ask if unsure. Draft PRs get no CI until marked ready or someone comments
   `/test all`.
+- For major collection changes, add coverage in Molecule or the end-to-end suite. See
+  [Test placement](plans/context/evpn-aws/ci-bootstrap-spec.md#test-placement) for which suite to use.
 
 ## Verify
 

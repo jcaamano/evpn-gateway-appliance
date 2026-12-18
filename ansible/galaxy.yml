@@ -41,5 +41,6 @@ manifest:
     - recursive-include docs **
     - recursive-include changelogs **
     - recursive-include tests/sanity **
+    - global-exclude DEVELOPMENT.md
     - global-exclude /.* */.*/** /__pycache__ */__pycache__/**
     - global-exclude *.pyc *.pyo *.retry *.bak *~ *.swp

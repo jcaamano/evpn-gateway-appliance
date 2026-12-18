@@ -181,6 +181,10 @@ offline. A later qualified native online target belongs in a scheduled job; full
 
 ## Test placement
 
+Major collection functionality needs coverage in
+[Molecule](../../../ansible/extensions/molecule/) for role behavior or the
+[end-to-end suite](../../../test/e2e/) for deployment and fabric behavior.
+
 Run the selected native lint, collection build/install and source scanning checks in the
 normal PR and push CI path. Add schema validation only for a demonstrated invariant; reuse
 product preflight assertions in runtime tests rather than writing another validator. Use Molecule's native Ansible inventory/playbooks for the smallest scenario; a localhost
