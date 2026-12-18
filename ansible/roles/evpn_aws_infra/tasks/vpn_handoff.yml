@@ -34,7 +34,7 @@
       Expected one available VPN with Project={{ evpn_aws_project_name }} per appliance
       ({{ _expected | join(', ') }}); found {{ _names | join(', ') or 'none' }}.
       Check the region, project name and customer gateway IPs; if the appliances changed, run teardown.yml, then
-      teardown-aws.yml, then provision again with the complete inventory.
+      teardown_aws.yml, then provision again with the complete inventory.
   vars:
     _names: "{{ _evpn_aws_infra_vpn_handoff_lookup.vpn_connections | map(attribute='tags') | map(attribute='Name') | list }}"
     _expected: >-
@@ -61,7 +61,7 @@
       - (_cgw.BgpAsnExtended | default(_cgw.BgpAsn, true)) | int == item.customer_gateway_asn
     fail_msg: >-
       {{ item.customer_gateway_ip }}: the VPN's customer gateway IP or ASN differs from the inventory's.
-      Fix the inventory, or run teardown-aws.yml and provision again.
+      Fix the inventory, or run teardown_aws.yml and provision again.
   loop: "{{ _evpn_aws_infra_vpn_appliances }}"
   loop_control:
     label: "{{ item.customer_gateway_ip }}"

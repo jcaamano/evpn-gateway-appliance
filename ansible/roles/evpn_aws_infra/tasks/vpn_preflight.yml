@@ -45,7 +45,7 @@
   vars:
     _cidrs: "{{ _evpn_aws_infra_vpn_appliances | map(attribute='tunnel_inside_cidrs') | flatten }}"
 
-# The same filter as teardown, so whatever blocks provisioning, teardown-aws.yml removes.
+# The same filter as teardown, so whatever blocks provisioning, teardown_aws.yml removes.
 - name: Look up project VPN connections
   block:
     - name: Find existing project VPN connections before provisioning
@@ -69,4 +69,4 @@
   ansible.builtin.assert:
     that: >-
       _evpn_aws_infra_vpn_preflight_lookup.vpn_connections | rejectattr('state', 'equalto', 'deleted') | list | length == 0
-    fail_msg: A project VPN already exists; run teardown-aws.yml first before provisioning new VPCs and a TGW.
+    fail_msg: A project VPN already exists; run teardown_aws.yml first before provisioning new VPCs and a TGW.

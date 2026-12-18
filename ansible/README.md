@@ -32,9 +32,9 @@ playbooks/
 ├── validate_inventory.yml          Check appliance and relay inventory for deployment
 ├── health_check.yml                Validation only
 ├── preflight.yml                   Read-only transport checks (deploy.yml runs them first)
-├── provision-aws.yml               Provision AWS infra, update inventory
+├── provision_aws.yml               Provision AWS infra, update inventory
 ├── teardown.yml                    Remove appliance/relay/VTEP configuration
-└── teardown-aws.yml                Destroy AWS infrastructure (irreversible)
+└── teardown_aws.yml                Destroy AWS infrastructure (irreversible)
 inventory/
 └── hosts.yml.j2                    Sample inventory template (real hosts.yml is generated, gitignored)
 tools/
@@ -59,7 +59,7 @@ ANSIBLE_CONFIG=/path/to/private/ansible.cfg \
   ansible-galaxy collection install network.evpn_gateway
 ```
 
-For source-checkout use, follow Quick start below. `provision-aws.yml` requires
+For source-checkout use, follow Quick start below. `provision_aws.yml` requires
 its unshipped `inventory/` template.
 
 ## Prerequisites (control node)
@@ -78,7 +78,7 @@ The machine running these playbooks needs:
 - **System** — `wireguard-tools` (the WireGuard key pair is generated on the
   control node); see `bindep.txt`.
 - **AWS** — credentials available in your environment for
-  `provision-aws.yml`/`teardown-aws.yml`, e.g.
+  `provision_aws.yml`/`teardown_aws.yml`, e.g.
   `source <(aws configure export-credentials --format env)` with AWS CLI v2 (the `awscli`
   that `requirements.txt` installs is v1, so run it outside that environment).
   Provisioning runs locally without Ansible privilege escalation, using the
@@ -114,7 +114,7 @@ all:
           ansible_host: 192.0.2.10 # the appliance's management address
 EOF
 # Provision AWS infra and generate the inventory (run at least once):
-ansible-playbook playbooks/provision-aws.yml
+ansible-playbook playbooks/provision_aws.yml
 # (or hand-edit inventory/hosts.yml from inventory/hosts.yml.j2)
 # Note: this still provisions the legacy workload router, which the native
 # deploy does not configure (making it opt-in is a follow-up); discovery
@@ -128,7 +128,7 @@ For the AWS Site-to-Site VPN, set `evpn_transport_type: aws_vpn` and
 each appliance's `evpn_aws_vpn_customer_gateway_ip` (its static public IPv4
 address), `evpn_bgp_asn`, and two `evpn_aws_vpn_tunnels[].inside_cidr` records
 before provisioning, then run the same playbooks. To tear down, run
-`teardown.yml` before `teardown-aws.yml`. Provisioning is not rerunnable, so to
+`teardown.yml` before `teardown_aws.yml`. Provisioning is not rerunnable, so to
 change transport, tear down and provision again.
 Two appliances form one multihoming Ethernet Segment pair: distinct VTEP addresses and
 `evpn_bgp_asn` values, a shared ESI and anycast gateways, and one shared edge L2 through LACP.
@@ -157,7 +157,7 @@ test collection's teardown playbook.
 
 AWS resources, installed packages, embedded images, host-wide IP-forwarding
 settings and the controller's `.wg-keys/keys.yml` cache are retained. Delete cached
-keys separately if retiring the deployment; `teardown-aws.yml` destroys the AWS
+keys separately if retiring the deployment; `teardown_aws.yml` destroys the AWS
 resources.
 
 ## Health checks
@@ -293,11 +293,11 @@ ownership):
   filtering) — only a defensive `maximum-prefix` backstop; IPsec underlay IPv4 uses prefix lists. Needs
   Networking to design the actual policy
   (source-audit.md §1, "No BGP policy or limits").
-- `evpn_aws_infra`, including `teardown-aws.yml` for every transport, needs the AWS CLI, which
+- `evpn_aws_infra`, including `teardown_aws.yml` for every transport, needs the AWS CLI, which
   AAP's supported EE lacks.
 - The image's exporters bind loopback and are unauthenticated; scraping them from another
   host is not supported yet.
-- Hosts without the appliance image, such as `provision-aws.yml`'s CentOS cloud routers,
+- Hosts without the appliance image, such as `provision_aws.yml`'s CentOS cloud routers,
   run no exporters.
 - Collection shape (layout) and publication channel are unresolved.
 - The router AMI is selected by a "latest CentOS Stream 10" lookup, not a

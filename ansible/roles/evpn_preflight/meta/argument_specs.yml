@@ -3,7 +3,7 @@ argument_specs:
   main:
     short_description: Read-only transport checks that block provisioning and deployment.
     description:
-      - Run by provision-aws.yml before it creates anything, and by playbooks/preflight.yml after importing validate_inventory.yml.
+      - Run by provision_aws.yml before it creates anything, and by playbooks/preflight.yml after importing validate_inventory.yml.
       - This controller-compatible role does not require the appliance deployment inputs.
     options:
       # Provisioning runs this on localhost, where per-appliance addresses (host_vars) are undefined.

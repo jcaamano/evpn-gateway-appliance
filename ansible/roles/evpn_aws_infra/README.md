@@ -40,7 +40,7 @@ preflight requires distinct customer gateway IPs and inside networks across appl
 (AWS requires inside networks unique per TGW). Each customer gateway uses a project-specific device name to prevent AWS deduplicating gateways across
 projects with the same IP and ASN ([CLI behavior](https://docs.aws.amazon.com/cli/latest/reference/ec2/create-customer-gateway.html)).
 Rerunning IPsec provisioning with any project VPN present fails at preflight before anything is created.
-Provisioning creates new VPCs and a TGW on every run, so after any failed run, run teardown-aws.yml first. Adding or removing an appliance needs teardown-aws.yml and
+Provisioning creates new VPCs and a TGW on every run, so after any failed run, run teardown_aws.yml first. Adding or removing an appliance needs teardown_aws.yml and
 a new provisioning run: deploy fails when the project's VPNs don't match the appliances.
 
 The fresh TGW's defaults associate and propagate the VPN attachments to its default route table.
@@ -50,7 +50,7 @@ appliance advertises its own `/32` over BGP; `available` means AWS
 provisioning completed, not that IKE/BGP sessions are up.
 
 Each VPN connection and its public IPv4 addresses bill hourly whether or not tunnels come up, so run
-`ansible-playbook playbooks/teardown-aws.yml` after a failed or abandoned run.
+`ansible-playbook playbooks/teardown_aws.yml` after a failed or abandoned run.
 
 ## Read-only VPN handoff (`tasks_from: vpn_handoff`)
 

@@ -1,6 +1,6 @@
 ---
 # Tear down all AWS infrastructure created by this role.
-# Usage: ansible-playbook playbooks/teardown-aws.yml
+# Usage: ansible-playbook playbooks/teardown_aws.yml
 
 - name: Validate the project name
   ansible.builtin.include_tasks: project_name.yml

@@ -518,12 +518,12 @@ ansible/
 │   ├── hosts.yml              ← appliance + cloud router IPs
 │   └── group_vars/all.yml     ← evpn_stretches, tunnel, BGP config
 ├── playbooks/
-│   ├── provision-aws.yml      ← create AWS infra from scratch
+│   ├── provision_aws.yml      ← create AWS infra from scratch
 │   ├── deploy.yml             ← configure EVPN (idempotent)
 │   ├── health_check.yml       ← relay + appliance health checks
 │   ├── preflight.yml          ← shared transport + appliance checks before deployment
 │   ├── teardown.yml           ← remove EVPN config
-│   └── teardown-aws.yml       ← destroy AWS infrastructure
+│   └── teardown_aws.yml       ← destroy AWS infrastructure
 └── roles/
     ├── evpn_aws_infra/        ← VPCs, TGW, EC2, SGs, routes
     ├── evpn_cloud_infra/      ← WireGuard + FRR relay + health_check entry point
@@ -545,7 +545,7 @@ scoped to the values the role consumes.
 ### Day-1: Deploy
 
 ```bash
-ansible-playbook playbooks/provision-aws.yml   # VPCs, TGW, EC2 (~5 min)
+ansible-playbook playbooks/provision_aws.yml   # VPCs, TGW, EC2 (~5 min)
 ansible-playbook playbooks/deploy.yml          # EVPN overlay (~3 min)
 ansible-playbook playbooks/health_check.yml    # Validate (~1 min)
 ```

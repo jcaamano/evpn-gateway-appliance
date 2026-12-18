@@ -4,7 +4,7 @@ Packet path: IPsec from the appliance to the AWS gateway, VXLAN directly between
 
 The posted [CORENET-7500](https://redhat.atlassian.net/browse/CORENET-7500) acceptance criteria are the requirements; this plan proposes how to meet them:
 
-- AC1: create and delete the customer gateway and two-tunnel VPN on the TGW (decision 20); a rerun with a project VPN present fails before creating anything (after any failed run, run `teardown-aws.yml` first), and a customer gateway left by a failed run is reused; teardown, in every transport mode, leaves no VPN, customer gateway or Elastic IP.
+- AC1: create and delete the customer gateway and two-tunnel VPN on the TGW (decision 20); a rerun with a project VPN present fails before creating anything (after any failed run, run `teardown_aws.yml` first), and a customer gateway left by a failed run is reused; teardown, in every transport mode, leaves no VPN, customer gateway or Elastic IP.
 - AC2: explicit FIPS-compatible tunnel options (IKEv2, AES256-GCM-16, SHA2-256, DH14); hand per-tunnel parameters and keys to the appliance and configure Libreswan and FRR there, without writing keys to logs or artifacts.
 - AC3: EVPN BGP from an advertised on-premises address, separate from underlay BGP; VXLAN reachability asserted; accept only VPC prefixes and advertise only the VTEP network.
 - AC4: document the MTU budget as a limit (controls are CORENET-7709).
@@ -40,7 +40,7 @@ The posted [CORENET-7500](https://redhat.atlassian.net/browse/CORENET-7500) acce
 ### Implementation order
 
 [#52](https://github.com/openshift/evpn-gateway-appliance/pull/52) implements AC1–AC5, AC7 and AC6's emulated scenario on the TGW; the AWS canary, outside 7500, follows Test Platform approval and, with the [spikes](#ranked-evidence-spikes), checks it.
-Provisioning runs the VPN tasks once (AC1), so adding or removing an appliance needs `teardown-aws.yml` and a new provisioning run; converging against an existing VPN would need an adopt-on-rerun path outside 7500 (unassigned).
+Provisioning runs the VPN tasks once (AC1), so adding or removing an appliance needs `teardown_aws.yml` and a new provisioning run; converging against an existing VPN would need an adopt-on-rerun path outside 7500 (unassigned).
 
 At 9bdb92e, Prow ran the IPsec scenario with kernel IPsec on its root-privileged e2e runner ([e2e run](https://prow.ci.openshift.org/view/gs/test-platform-results-public/pr-logs/pull/openshift_evpn-gateway-appliance/52/pull-ci-openshift-evpn-gateway-appliance-main-e2e/2125628476990951424)).
 Beyond 7500: compare the IPsec scenario with WireGuard (kept, question 7) for L2, BGP, MTU, MSS, failover and CI duration.
@@ -89,7 +89,7 @@ control traffic; propagation does not update VPC tables. Enable required availab
 Filter prefixes at their BGP source. Never route `0.0.0.0/0` over VPN: [OSD/ROSA forbid it](https://github.com/openshift/openshift-docs/blob/adb7bdbea2116c18efd4f99a1d22c4f62d1046f5/modules/aws-vpn.adoc) to preserve internet/SRE access.
 For IPsec, #52 skips the WireGuard TGW static route and infra-ENI route; same-prefix statics override propagation.
 Assert routes and capture relay traffic.
-Changing transport means `teardown.yml`, `teardown-aws.yml`, then provisioning again (provisioning is not rerunnable); deploy also stops `wg-quick@wg0` for other transports. In the canary, verify after reboot that `wg0` and its routes stay absent.
+Changing transport means `teardown.yml`, `teardown_aws.yml`, then provisioning again (provisioning is not rerunnable); deploy also stops `wg-quick@wg0` for other transports. In the canary, verify after reboot that `wg0` and its routes stay absent.
 Test both tunnels and TGW ECMP without assuming single-flow aggregation.
 
 7515 configures VTEP CIDRs and hands the relay the node addresses OVN-Kubernetes [discovers and annotates in `Unmanaged` mode](https://github.com/ovn-kubernetes/ovn-kubernetes/blob/c4deeb85a03f955099f745d9fefbf7d74412f9f5/docs/features/bgp-integration/evpn.md); EGA has no cross-cluster discovery.

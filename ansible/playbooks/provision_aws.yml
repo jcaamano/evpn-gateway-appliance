@@ -5,7 +5,7 @@
 #   source <(aws configure export-credentials --format env)
 #   export AWS_DEFAULT_REGION=eu-west-1
 #
-# Usage: ansible-playbook playbooks/provision-aws.yml
+# Usage: ansible-playbook -i inventory/ network.evpn_gateway.provision_aws
 
 - name: Provision AWS infrastructure
   hosts: localhost

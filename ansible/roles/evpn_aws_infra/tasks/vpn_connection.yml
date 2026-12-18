@@ -88,7 +88,7 @@
       _evpn_aws_infra_vpn_appliance.tunnel_inside_cidrs | sort
     fail_msg: >-
       {{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}: AWS did not return both requested VPN tunnels; run
-      teardown-aws.yml and provision again.
+      teardown_aws.yml and provision again.
 
 - name: Validate VPN tunnel configuration
   ansible.builtin.assert:
@@ -101,5 +101,5 @@
         _evpn_aws_infra_vpn_pinned_options
     fail_msg: >-
       {{ _evpn_aws_infra_vpn_appliance.customer_gateway_ip }}: AWS did not apply the requested VPN tunnel
-      options; run teardown-aws.yml and provision again.
+      options; run teardown_aws.yml and provision again.
   loop: "{{ (_evpn_aws_infra_vpn_readback.stdout | from_json).TunnelOptions }}"

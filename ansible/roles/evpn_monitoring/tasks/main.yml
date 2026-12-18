@@ -1,6 +1,6 @@
 ---
 # The switches mask or unmask the appliance image's exporter units. Hosts without them, such as
-# provision-aws.yml's CentOS routers, are skipped.
+# provision_aws.yml's CentOS routers, are skipped.
 - name: Gather service facts for the exporter units
   ansible.builtin.service_facts:
   when: ansible_facts.services is not defined

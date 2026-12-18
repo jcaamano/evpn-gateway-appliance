@@ -29,7 +29,7 @@
           ({{ (ansible_failed_result.results | default([ansible_failed_result]) | selectattr('failed', 'defined')
           | selectattr('failed') | map(attribute='msg') | first | default('')) }}); the rest of its output is hidden
           because it carries keys. Check the controller credentials, the region and
-          ec2:DescribeVpnConnections/DeleteVpnConnection, then rerun teardown-aws.yml.
+          ec2:DescribeVpnConnections/DeleteVpnConnection, then rerun teardown_aws.yml.
 
 # AWS refuses to delete a TGW with attachments, and a deleted VPN's TGW attachment can lag behind it. This also
 # waits out VPNs that were already deleting when teardown started.

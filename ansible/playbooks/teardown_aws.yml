@@ -1,6 +1,6 @@
 ---
 # Destroy all AWS infrastructure. Irreversible.
-# Usage: ansible-playbook playbooks/teardown-aws.yml
+# Usage: ansible-playbook -i inventory/ network.evpn_gateway.teardown_aws
 
 - name: Teardown AWS infrastructure
   hosts: localhost
