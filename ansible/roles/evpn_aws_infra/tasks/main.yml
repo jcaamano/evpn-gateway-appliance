@@ -1,6 +1,6 @@
 ---
 # ═══════════════════════════════════════════════════════════════════════
-# Provision AWS infrastructure: 2 VPCs + TGW + 2 EC2 instances
+# Provision AWS infrastructure: 2 VPCs + TGW + 1 cloud appliance
 # Uses AWS CLI directly (avoids Python 3.14 compatibility issues
 # with amazon.aws Ansible modules)
 #
@@ -308,36 +308,7 @@
     {% endfor %}
   changed_when: false
 
-- name: Create Workload router SG
-  ansible.builtin.command: >
-    aws ec2 create-security-group --region {{ _evpn_aws_infra_region }}
-    --group-name {{ evpn_aws_project_name }}-workload-router
-    --description "FRR router in Workload VPC"
-    --vpc-id {{ _evpn_aws_infra_workload_vpc.stdout | trim }}
-    --tag-specifications 'ResourceType=security-group,Tags=[{Key=Name,Value={{
-      evpn_aws_project_name }}-workload-router-sg},{Key=Project,Value={{ evpn_aws_project_name }}}]'
-    --query GroupId --output text
-  register: _evpn_aws_infra_workload_sg
-  changed_when: true
-
-- name: Configure Workload SG rules
-  ansible.builtin.shell: |
-    SG={{ _evpn_aws_infra_workload_sg.stdout | trim }}
-    {% for cidr in _evpn_aws_infra_admin_cidrs %}
-    aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol tcp --port 22 --cidr {{ cidr | quote }} 2>/dev/null || true
-    {% endfor %}
-    aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol -1 --cidr {{ evpn_aws_infra_vpc_cidr }} 2>/dev/null || true
-    aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol -1 --cidr {{ evpn_aws_workload_vpc_cidr }} 2>/dev/null || true
-    {% for prefix in _evpn_aws_infra_onprem_prefixes %}
-    aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol -1 --cidr {{ prefix }} 2>/dev/null || true
-    {% endfor %}
-  changed_when: false
-
-# ── EC2 Instances ──────────────────────────────────────────────────
+# ── Cloud appliance EC2 instance ───────────────────────────────────
 - name: Launch Infra router
   ansible.builtin.command: >
     aws ec2 run-instances --region {{ _evpn_aws_infra_region }}
@@ -359,31 +330,10 @@
     --source-dest-check '{"Value": false}'
   changed_when: false
 
-- name: Launch Workload router
-  ansible.builtin.command: >
-    aws ec2 run-instances --region {{ _evpn_aws_infra_region }}
-    --image-id {{ _evpn_aws_infra_ami_id }}
-    --instance-type {{ evpn_aws_instance_type }}
-    --key-name {{ evpn_aws_ssh_key_name }}
-    --subnet-id {{ _evpn_aws_infra_workload_subnet.stdout | trim }}
-    --security-group-ids {{ _evpn_aws_infra_workload_sg.stdout | trim }}
-    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value={{
-      evpn_aws_project_name }}-workload-router},{Key=Project,Value={{ evpn_aws_project_name }}}]'
-    --query "Instances[0].InstanceId" --output text
-  register: _evpn_aws_infra_workload_instance_id
-  changed_when: true
-
-- name: Disable source/dest check on Workload router
-  ansible.builtin.command: >
-    aws ec2 modify-instance-attribute --region {{ _evpn_aws_infra_region }}
-    --instance-id {{ _evpn_aws_infra_workload_instance_id.stdout | trim }}
-    --source-dest-check '{"Value": false}'
-  changed_when: false
-
-- name: Wait for instances to be running
+- name: Wait for Infra router to be running
   ansible.builtin.command: >
     aws ec2 wait instance-running --region {{ _evpn_aws_infra_region }}
-    --instance-ids {{ _evpn_aws_infra_infra_instance_id.stdout | trim }} {{ _evpn_aws_infra_workload_instance_id.stdout | trim }}
+    --instance-ids {{ _evpn_aws_infra_infra_instance_id.stdout | trim }}
   changed_when: false
 
 # ── Get instance IPs ──────────────────────────────────────────────
@@ -396,21 +346,10 @@
   register: _evpn_aws_infra_infra_ips
   changed_when: false
 
-- name: Get Workload router IPs
-  ansible.builtin.command: >
-    aws ec2 describe-instances --region {{ _evpn_aws_infra_region }}
-    --instance-ids {{ _evpn_aws_infra_workload_instance_id.stdout | trim }}
-    --query "Reservations[0].Instances[0].[PublicIpAddress,PrivateIpAddress]"
-    --output text
-  register: _evpn_aws_infra_workload_ips
-  changed_when: false
-
 - name: Set IP facts
   ansible.builtin.set_fact:
     _evpn_aws_infra_public_ip: "{{ _evpn_aws_infra_infra_ips.stdout.split()[0] }}"
     _evpn_aws_infra_private_ip: "{{ _evpn_aws_infra_infra_ips.stdout.split()[1] }}"
-    _evpn_aws_infra_workload_public_ip: "{{ _evpn_aws_infra_workload_ips.stdout.split()[0] }}"
-    _evpn_aws_infra_workload_private_ip: "{{ _evpn_aws_infra_workload_ips.stdout.split()[1] }}"
     cacheable: true
 
 - name: Display connection info
@@ -420,18 +359,11 @@
       ║   AWS Infrastructure Deployed                        ║
       ╠═══════════════════════════════════════════════════════╣
       ║   Infra:    {{ _evpn_aws_infra_public_ip }} ({{ _evpn_aws_infra_private_ip }})
-      ║   Workload: {{ _evpn_aws_infra_workload_public_ip }} ({{ _evpn_aws_infra_workload_private_ip }})
       ╚═══════════════════════════════════════════════════════╝
 
 - name: Wait for SSH on Infra
   ansible.builtin.wait_for:
     host: "{{ _evpn_aws_infra_public_ip }}"
-    port: 22
-    timeout: 300
-
-- name: Wait for SSH on Workload
-  ansible.builtin.wait_for:
-    host: "{{ _evpn_aws_infra_workload_public_ip }}"
     port: 22
     timeout: 300
 

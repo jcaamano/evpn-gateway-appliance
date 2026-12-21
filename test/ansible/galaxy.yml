@@ -22,6 +22,8 @@ homepage: https://github.com/openshift/evpn-gateway-appliance
 issues: https://github.com/openshift/evpn-gateway-appliance/issues
 
 dependencies:
+  # AWS subnet lookup and cleanup for the optional EC2 workload.
+  amazon.aws: ">=9.0.0"
   # ipaddr/ipmath filters, used to derive the simulated VM addresses.
   ansible.utils: ">=2.10.0"
   # k8s/k8s_info: tests create and wait on cluster objects.

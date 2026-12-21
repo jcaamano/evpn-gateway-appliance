@@ -1,0 +1,135 @@
+---
+- name: Validate the lab project name
+  ansible.builtin.import_tasks: project_name.yml
+
+- name: Validate AWS workload inputs
+  ansible.builtin.assert:
+    that:
+      - groups.get('cloud_workload', []) | length == 0
+      - groups.get('onprem', []) | length > 0
+      - evpn_test_aws_workload_ami is match('^ami-[0-9a-f]+$')
+      - evpn_test_aws_workload_ssh_user | length > 0
+      - evpn_aws_ssh_key_name | length > 0
+      - evpn_test_aws_workload_inventory is match('^/.+\.ya?ml$')
+      - evpn_test_aws_public_subnet is match('^subnet-[0-9a-f]+$')
+      - evpn_aws_admin_cidrs is sequence and evpn_aws_admin_cidrs is not string and evpn_aws_admin_cidrs is not mapping
+      - evpn_aws_admin_cidrs | length > 0
+
+- name: Validate each lab SSH source CIDR
+  ansible.builtin.assert:
+    that: item is string and item is match('^[0-9.]+/[0-9]+$') and item | ansible.utils.ipv4 is not false
+  loop: "{{ evpn_aws_admin_cidrs }}"
+
+- name: Check the lab inventory destination
+  ansible.builtin.stat:
+    path: "{{ evpn_test_aws_workload_inventory }}"
+  register: _evpn_aws_workload_inventory_stat
+
+- name: Require a new lab inventory file
+  ansible.builtin.assert:
+    that: not _evpn_aws_workload_inventory_stat.stat.exists
+    fail_msg: Use the existing lab inventory without the AWS opt-in, or tear down the lab first.
+
+- name: Find the workload subnet
+  amazon.aws.ec2_vpc_subnet_info:
+    region: "{{ evpn_aws_region }}"
+    subnet_ids: ["{{ evpn_test_aws_public_subnet }}"]
+  register: _evpn_aws_workload_subnets
+
+- name: Require the workload subnet
+  ansible.builtin.assert:
+    that: _evpn_aws_workload_subnets.subnets | length == 1
+
+- name: Create lab workload security group
+  ansible.builtin.command: >
+    aws ec2 create-security-group --region {{ evpn_aws_region }}
+    --group-name {{ evpn_aws_project_name }}-workload-router
+    --description "Lab instance in Workload VPC"
+    --vpc-id {{ _evpn_aws_workload_subnets.subnets[0].vpc_id }}
+    --tag-specifications 'ResourceType=security-group,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-router-sg},{Key=EGALab,Value={{ evpn_aws_project_name }}}]'
+    --query GroupId --output text
+  register: _evpn_aws_workload_sg
+  changed_when: true
+
+- name: Configure lab workload fabric ingress
+  ansible.builtin.command: >
+    aws ec2 authorize-security-group-ingress --region {{ evpn_aws_region }}
+    --group-id {{ _evpn_aws_workload_sg.stdout | trim }} --protocol -1 --cidr {{ item | quote }}
+  loop: >-
+    {{ ([evpn_aws_infra_vpc_cidr, evpn_aws_workload_vpc_cidr] +
+         (groups['onprem'] | map('extract', hostvars, 'evpn_bgp_ip') | map('regex_replace', '$', '/32') | list)) | unique }}
+  changed_when: true
+
+- name: Configure lab workload SSH ingress
+  ansible.builtin.command: >
+    aws ec2 authorize-security-group-ingress --region {{ evpn_aws_region }}
+    --group-id {{ _evpn_aws_workload_sg.stdout | trim }}
+    --protocol tcp --port 22 --cidr {{ item | quote }}
+  loop: "{{ evpn_aws_admin_cidrs | unique }}"
+  changed_when: true
+
+- name: Launch lab workload instance
+  ansible.builtin.command: >
+    aws ec2 run-instances --region {{ evpn_aws_region }}
+    --image-id {{ evpn_test_aws_workload_ami }}
+    --instance-type {{ evpn_aws_instance_type | quote }}
+    --key-name {{ evpn_aws_ssh_key_name | quote }}
+    --subnet-id {{ evpn_test_aws_public_subnet }}
+    --security-group-ids {{ _evpn_aws_workload_sg.stdout | trim }}
+    --associate-public-ip-address
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-router},{Key=EGALab,Value={{ evpn_aws_project_name }}}]'
+    --query "Instances[0].InstanceId" --output text
+  register: _evpn_aws_workload_instance_id
+  changed_when: true
+
+- name: Wait for lab workload instance to be running
+  ansible.builtin.command: >
+    aws ec2 wait instance-running --region {{ evpn_aws_region }}
+    --instance-ids {{ _evpn_aws_workload_instance_id.stdout | trim }}
+  changed_when: false
+
+- name: Get lab workload addresses
+  ansible.builtin.command: >
+    aws ec2 describe-instances --region {{ evpn_aws_region }}
+    --instance-ids {{ _evpn_aws_workload_instance_id.stdout | trim }}
+    --query 'Reservations[0].Instances[0].{public:PublicIpAddress,private:PrivateIpAddress}'
+    --output json
+  register: _evpn_aws_workload_addresses
+  changed_when: false
+
+- name: Disable source/dest check on the lab instance
+  ansible.builtin.command: >
+    aws ec2 modify-instance-attribute --region {{ evpn_aws_region }}
+    --instance-id {{ _evpn_aws_workload_instance_id.stdout | trim }}
+    --source-dest-check '{"Value": false}'
+  changed_when: false
+
+- name: Set lab workload inventory variables
+  ansible.builtin.set_fact:
+    _evpn_aws_workload_host_vars:
+      ansible_host: "{{ (_evpn_aws_workload_addresses.stdout | from_json).public }}"
+      ansible_user: "{{ evpn_test_aws_workload_ssh_user }}"
+      evpn_bgp_ip: "{{ (_evpn_aws_workload_addresses.stdout | from_json).private }}"
+
+- name: Write the lab workload inventory
+  ansible.builtin.copy:
+    dest: "{{ evpn_test_aws_workload_inventory }}"
+    content: "{{ {'cloud_workload': {'hosts': {'lab-workload': _evpn_aws_workload_host_vars}}} | to_nice_yaml }}"
+    mode: '0600'
+    force: false
+
+- name: Wait for lab workload SSH
+  ansible.builtin.wait_for:
+    host: "{{ _evpn_aws_workload_host_vars.ansible_host }}"
+    port: 22
+    timeout: 300
+
+- name: Add the lab workload to this run
+  ansible.builtin.add_host:
+    name: lab-workload
+    groups: cloud_workload
+    ansible_host: "{{ _evpn_aws_workload_host_vars.ansible_host }}"
+    ansible_user: "{{ _evpn_aws_workload_host_vars.ansible_user }}"
+    evpn_bgp_ip: "{{ _evpn_aws_workload_host_vars.evpn_bgp_ip }}"

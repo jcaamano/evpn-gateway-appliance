@@ -1,6 +1,18 @@
 ---
 # Standalone workload VTEP for the emulated scenario (inventory peers, no discovery).
 
+- name: Provision the optional AWS workload host
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Provision the lab workload instance
+      ansible.builtin.include_role:
+        name: evpn_aws_workload
+      when: evpn_test_aws_workload | default(false) | bool and not ansible_check_mode
+
 - name: Deploy cloud workload (standalone VTEP)
   hosts: cloud_workload
   become: true

@@ -18,6 +18,26 @@ emulated scenario lists a standalone VTEP in `cloud_workload`, runs
 `network.evpn_gateway_test.deploy_workload`, then `network.evpn_gateway.deploy`
 (the non-empty group keeps discovery out of the way).
 
+For an AWS lab, leave `cloud_workload` empty and run the same `deploy_workload`
+playbook with `-e evpn_test_aws_workload=true` using inventory that defines:
+
+- `evpn_test_aws_public_subnet`: the public subnet ID from the workload VPC
+  created by `network.evpn_gateway.provision_aws`.
+- `evpn_test_aws_workload_ami` and `evpn_test_aws_workload_ssh_user`: a Linux AMI
+  with SSH and its login user.
+- `evpn_test_aws_workload_inventory`: an absolute path to a new YAML file in an
+  existing directory.
+- `evpn_aws_project_name`, `evpn_aws_ssh_key_name`, and `evpn_aws_admin_cidrs`:
+  the lab project, EC2 key pair, and allowed SSH source CIDRs. Use the same
+  `evpn_aws_region` and VPC CIDRs as provisioning.
+
+The playbook configures the new instance and writes its public SSH address and
+private VTEP address to the lab inventory. Pass that file as an additional `-i`
+source to `network.evpn_gateway.deploy`. To reconfigure the host, rerun
+`deploy_workload` with that file and omit the AWS opt-in. Use
+`network.evpn_gateway_test.teardown_aws_workload` with the same project and region
+before `network.evpn_gateway.teardown_aws`, then remove the generated lab inventory.
+
 ## Roles
 
 | Role | Purpose |

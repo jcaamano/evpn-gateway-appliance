@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: Provision AWS infrastructure (2 VPCs, transit gateway, 2 EC2 routers, security groups).
+    short_description: Provision AWS infrastructure for one cloud appliance in an EC2 instance.
     description:
       - Provisions the infra and workload VPCs, the transit gateway, the EC2 routers and their security groups.
       - For IPsec, it also creates a Site-to-Site VPN per on-premises appliance; AWS generates the tunnel preshared keys, and tasks_from vpn_handoff reads them.
@@ -26,7 +26,7 @@ argument_specs:
       evpn_aws_instance_type:
         type: str
         default: t3.small
-        description: EC2 instance type for the infra and workload routers.
+        description: EC2 instance type for the cloud appliance.
       evpn_aws_ssh_key_name:
         type: str
         default: bgp-poc

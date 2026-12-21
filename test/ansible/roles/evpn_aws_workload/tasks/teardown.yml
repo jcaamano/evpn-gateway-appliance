@@ -1,0 +1,33 @@
+---
+- name: Validate the lab project name
+  ansible.builtin.import_tasks: project_name.yml
+
+- name: Find lab workload instances
+  amazon.aws.ec2_instance_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      "tag:EGALab": "{{ evpn_aws_project_name }}"
+      instance-state-name: [pending, running, stopping, stopped, shutting-down]
+  register: _evpn_aws_workload_instances
+
+- name: Terminate lab workload instances
+  amazon.aws.ec2_instance:
+    region: "{{ evpn_aws_region }}"
+    instance_ids: "{{ _evpn_aws_workload_instances.instances | map(attribute='instance_id') | list }}"
+    state: absent
+    wait: true
+  when: _evpn_aws_workload_instances.instances | length > 0
+
+- name: Find lab workload security groups
+  amazon.aws.ec2_security_group_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      "tag:EGALab": "{{ evpn_aws_project_name }}"
+  register: _evpn_aws_workload_security_groups
+
+- name: Delete lab workload security groups
+  amazon.aws.ec2_security_group:
+    region: "{{ evpn_aws_region }}"
+    group_id: "{{ item.group_id }}"
+    state: absent
+  loop: "{{ _evpn_aws_workload_security_groups.security_groups }}"

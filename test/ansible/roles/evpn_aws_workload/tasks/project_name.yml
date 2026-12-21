@@ -1,0 +1,4 @@
+---
+- name: Require an exact project name for lab resource tags
+  ansible.builtin.assert:
+    that: evpn_aws_project_name | default('') is match('^[A-Za-z0-9][A-Za-z0-9._-]*\Z')

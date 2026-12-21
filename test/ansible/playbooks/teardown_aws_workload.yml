@@ -1,0 +1,11 @@
+---
+- name: Tear down the AWS lab workload
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Remove lab AWS resources
+      ansible.builtin.include_role:
+        name: evpn_aws_workload
+        tasks_from: teardown
