@@ -3,7 +3,7 @@ argument_specs:
   main:
     short_description: Provision AWS infrastructure for one cloud appliance in an EC2 instance.
     description:
-      - Provisions the infra and workload VPCs, the transit gateway, the EC2 routers and their security groups.
+      - Provisions the infra and workload VPCs, the transit gateway, and the cloud appliance and its security group.
       - For IPsec, it also creates a Site-to-Site VPN per on-premises appliance; AWS generates the tunnel preshared keys, and tasks_from vpn_handoff reads them.
       - Appliance BGP addresses, customer gateway inputs and tunnel records are read from the onprem hosts' inventory variables.
     options: &role_options
@@ -22,7 +22,7 @@ argument_specs:
       evpn_aws_workload_vpc_cidr:
         type: str
         default: 10.200.0.0/16
-        description: CIDR block for the workload VPC. Defaults to the shared `evpn_aws_workload_vpc_cidr`.
+        description: IPv4 CIDR block between /16 and /26. The private and public subnets each use one quarter of this block.
       evpn_aws_instance_type:
         type: str
         default: t3.small
@@ -34,7 +34,8 @@ argument_specs:
       evpn_aws_ami:
         type: str
         default: ""
-        description: AMI ID for the routers. If left empty, the latest CentOS Stream 10 x86_64 AMI published by the CentOS project is looked up automatically.
+        description: >-
+          AMI ID for the cloud appliance. If left empty, the latest CentOS Stream 10 x86_64 AMI published by the CentOS project is looked up automatically.
       evpn_aws_admin_cidrs:
         type: list
         elements: str

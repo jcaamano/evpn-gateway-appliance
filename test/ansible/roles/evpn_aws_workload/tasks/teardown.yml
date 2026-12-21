@@ -18,6 +18,21 @@
     wait: true
   when: _evpn_aws_workload_instances.instances | length > 0
 
+- name: Find lab SSH addresses
+  amazon.aws.ec2_eip_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      "tag:EGALab": "{{ evpn_aws_project_name }}"
+  register: _evpn_aws_workload_addresses
+
+- name: Release lab SSH addresses
+  amazon.aws.ec2_eip:
+    region: "{{ evpn_aws_region }}"
+    public_ip: "{{ item.public_ip }}"
+    release_on_disassociation: true
+    state: absent
+  loop: "{{ _evpn_aws_workload_addresses.addresses }}"
+
 - name: Find lab workload security groups
   amazon.aws.ec2_security_group_info:
     region: "{{ evpn_aws_region }}"

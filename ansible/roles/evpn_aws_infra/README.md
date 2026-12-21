@@ -90,6 +90,11 @@ exist. It and the controller tasks need `ec2:DescribeVpnConnections` (provisioni
 and, for teardown with every transport, `ec2:DeleteVpnConnection`, `ec2:DescribeTransitGatewayAttachments` and
 `ec2:DeleteCustomerGateway`.
 
+The workload VPC also needs `ec2:CreateRouteTable`, `ec2:AssociateRouteTable`,
+`ec2:AllocateAddress`, `ec2:CreateNatGateway`, `ec2:DescribeNatGateways`, and tagging
+permissions for the new resources. Teardown needs `ec2:DeleteNatGateway`,
+`ec2:DescribeAddresses`, `ec2:ReleaseAddress`, and `ec2:DeleteRouteTable`.
+
 ## Required: `evpn_aws_admin_cidrs`
 
 No safe default exists for admin-plane ingress (source-audit.md §1). List the

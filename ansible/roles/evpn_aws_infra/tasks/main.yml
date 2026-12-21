@@ -12,13 +12,16 @@
 - name: Validate AWS provisioning inputs
   ansible.builtin.include_tasks: validate.yml
 
-- name: Set AWS region and ingress prefixes
+- name: Set AWS region, ingress prefixes, and workload subnet size
   ansible.builtin.set_fact:
     _evpn_aws_infra_region: "{{ evpn_aws_region }}"
     _evpn_aws_infra_admin_cidrs: "{{ evpn_aws_admin_cidrs or ['0.0.0.0/0'] }}"
     _evpn_aws_infra_onprem_prefixes: >-
       {{ groups['onprem'] | map('extract', hostvars, 'evpn_bgp_ip')
          | map('regex_replace', '$', '/32') | list }}
+    # Match the OpenShift installer for one AZ with external publishing:
+    # use the first two quarters of the VPC for private and public subnets.
+    _evpn_aws_infra_workload_subnet_prefix: "{{ (evpn_aws_workload_vpc_cidr | ansible.utils.ipv4('prefix') | int) + 2 }}"
 
 - name: Validate AWS Site-to-Site VPN inputs
   ansible.builtin.include_tasks: vpn_preflight.yml
@@ -136,24 +139,29 @@
     --enable-dns-hostnames
   changed_when: false
 
-- name: Create Workload subnet
+- name: Create private workload subnet
   ansible.builtin.command: >
     aws ec2 create-subnet --region {{ _evpn_aws_infra_region }}
     --vpc-id {{ _evpn_aws_infra_workload_vpc.stdout | trim }}
-    --cidr-block {{ evpn_aws_workload_vpc_cidr | ansible.utils.ipsubnet(24, 1) }}
+    --cidr-block {{ evpn_aws_workload_vpc_cidr | ansible.utils.ipsubnet(_evpn_aws_infra_workload_subnet_prefix, 0) }}
     --availability-zone {{ _evpn_aws_infra_region }}a
     --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value={{
-      evpn_aws_project_name }}-workload-public},{Key=Project,Value={{ evpn_aws_project_name }}}]'
+      evpn_aws_project_name }}-workload-private},{Key=Project,Value={{ evpn_aws_project_name }}}]'
     --query Subnet.SubnetId --output text
   register: _evpn_aws_infra_workload_subnet
   changed_when: true
 
-- name: Enable auto-assign public IP on Workload subnet
+- name: Create public workload subnet
   ansible.builtin.command: >
-    aws ec2 modify-subnet-attribute --region {{ _evpn_aws_infra_region }}
-    --subnet-id {{ _evpn_aws_infra_workload_subnet.stdout | trim }}
-    --map-public-ip-on-launch
-  changed_when: false
+    aws ec2 create-subnet --region {{ _evpn_aws_infra_region }}
+    --vpc-id {{ _evpn_aws_infra_workload_vpc.stdout | trim }}
+    --cidr-block {{ evpn_aws_workload_vpc_cidr | ansible.utils.ipsubnet(_evpn_aws_infra_workload_subnet_prefix, 1) }}
+    --availability-zone {{ _evpn_aws_infra_region }}a
+    --tag-specifications 'ResourceType=subnet,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-public},{Key=Project,Value={{ evpn_aws_project_name }}}]'
+    --query Subnet.SubnetId --output text
+  register: _evpn_aws_infra_workload_public_subnet
+  changed_when: true
 
 - name: Create Workload IGW
   ansible.builtin.command: >
@@ -171,7 +179,59 @@
     --vpc-id {{ _evpn_aws_infra_workload_vpc.stdout | trim }}
   changed_when: true
 
-- name: Get Workload route table
+- name: Create public workload route table
+  ansible.builtin.command: >
+    aws ec2 create-route-table --region {{ _evpn_aws_infra_region }}
+    --vpc-id {{ _evpn_aws_infra_workload_vpc.stdout | trim }}
+    --tag-specifications 'ResourceType=route-table,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-public},{Key=Project,Value={{ evpn_aws_project_name }}}]'
+    --query RouteTable.RouteTableId --output text
+  register: _evpn_aws_infra_workload_public_rt
+  changed_when: true
+
+- name: Associate public workload subnet with its route table
+  ansible.builtin.command: >
+    aws ec2 associate-route-table --region {{ _evpn_aws_infra_region }}
+    --route-table-id {{ _evpn_aws_infra_workload_public_rt.stdout | trim }}
+    --subnet-id {{ _evpn_aws_infra_workload_public_subnet.stdout | trim }}
+  changed_when: true
+
+- name: Route public workload internet traffic through the internet gateway
+  ansible.builtin.command: >
+    aws ec2 create-route --region {{ _evpn_aws_infra_region }}
+    --route-table-id {{ _evpn_aws_infra_workload_public_rt.stdout | trim }}
+    --destination-cidr-block 0.0.0.0/0
+    --gateway-id {{ _evpn_aws_infra_workload_igw.stdout | trim }}
+  changed_when: true
+
+- name: Allocate the workload NAT gateway address
+  ansible.builtin.command: >
+    aws ec2 allocate-address --region {{ _evpn_aws_infra_region }} --domain vpc
+    --tag-specifications 'ResourceType=elastic-ip,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-nat},{Key=Project,Value={{ evpn_aws_project_name }}}]'
+    --query AllocationId --output text
+  register: _evpn_aws_infra_workload_nat_eip
+  changed_when: true
+
+- name: Create the workload NAT gateway in the public subnet
+  ansible.builtin.command: >
+    aws ec2 create-nat-gateway --region {{ _evpn_aws_infra_region }}
+    --subnet-id {{ _evpn_aws_infra_workload_public_subnet.stdout | trim }}
+    --allocation-id {{ _evpn_aws_infra_workload_nat_eip.stdout | trim }}
+    --tag-specifications 'ResourceType=natgateway,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-nat},{Key=Project,Value={{ evpn_aws_project_name }}}]'
+    --query NatGateway.NatGatewayId --output text
+  register: _evpn_aws_infra_workload_nat
+  changed_when: true
+
+- name: Wait for the workload NAT gateway
+  ansible.builtin.command: >
+    aws ec2 wait nat-gateway-available --region {{ _evpn_aws_infra_region }}
+    --nat-gateway-ids {{ _evpn_aws_infra_workload_nat.stdout | trim }}
+  changed_when: false
+
+- name: Get private workload route table
+  # The private subnet uses the workload VPC's main route table.
   ansible.builtin.command: >
     aws ec2 describe-route-tables --region {{ _evpn_aws_infra_region }}
     --filters "Name=vpc-id,Values={{ _evpn_aws_infra_workload_vpc.stdout | trim }}" "Name=association.main,Values=true"
@@ -179,15 +239,13 @@
   register: _evpn_aws_infra_workload_rt
   changed_when: false
 
-- name: Add default route to Workload RT
+- name: Route private workload internet traffic through the NAT gateway
   ansible.builtin.command: >
     aws ec2 create-route --region {{ _evpn_aws_infra_region }}
     --route-table-id {{ _evpn_aws_infra_workload_rt.stdout | trim }}
     --destination-cidr-block 0.0.0.0/0
-    --gateway-id {{ _evpn_aws_infra_workload_igw.stdout | trim }}
-  register: _evpn_aws_infra_r
-  failed_when: _evpn_aws_infra_r.rc != 0 and 'already exists' not in _evpn_aws_infra_r.stderr
-  changed_when: _evpn_aws_infra_r.rc == 0
+    --nat-gateway-id {{ _evpn_aws_infra_workload_nat.stdout | trim }}
+  changed_when: true
 
 # ── Transit Gateway ────────────────────────────────────────────────
 - name: Create Transit Gateway
@@ -359,6 +417,8 @@
       ║   AWS Infrastructure Deployed                        ║
       ╠═══════════════════════════════════════════════════════╣
       ║   Infra:    {{ _evpn_aws_infra_public_ip }} ({{ _evpn_aws_infra_private_ip }})
+      ║   OpenShift public subnet:  {{ _evpn_aws_infra_workload_public_subnet.stdout | trim }}
+      ║   OpenShift private subnet: {{ _evpn_aws_infra_workload_subnet.stdout | trim }}
       ╚═══════════════════════════════════════════════════════╝
 
 - name: Wait for SSH on Infra

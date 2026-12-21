@@ -21,10 +21,10 @@ emulated scenario lists a standalone VTEP in `cloud_workload`, runs
 For an AWS lab, leave `cloud_workload` empty and run the same `deploy_workload`
 playbook with `-e evpn_test_aws_workload=true` using inventory that defines:
 
-- `evpn_test_aws_public_subnet`: the public subnet ID from the workload VPC
-  created by `network.evpn_gateway.provision_aws`.
+- `evpn_test_aws_private_subnet` and `evpn_test_aws_public_subnet`: the IDs printed
+  by `network.evpn_gateway.provision_aws`.
 - `evpn_test_aws_workload_ami` and `evpn_test_aws_workload_ssh_user`: a Linux AMI
-  with SSH and its login user.
+  with cloud-init, NetworkManager, and SSH, and its login user.
 - `evpn_test_aws_workload_inventory`: an absolute path to a new YAML file in an
   existing directory.
 - `evpn_aws_project_name`, `evpn_aws_ssh_key_name`, and `evpn_aws_admin_cidrs`:

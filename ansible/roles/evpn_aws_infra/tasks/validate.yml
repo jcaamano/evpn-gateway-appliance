@@ -9,6 +9,14 @@
 - name: Validate the project name
   ansible.builtin.include_tasks: project_name.yml
 
+- name: Validate the workload VPC CIDR for subnet allocation
+  ansible.builtin.assert:
+    that:
+      - evpn_aws_workload_vpc_cidr | ansible.utils.ipv4('net') is not false
+      - 16 <= evpn_aws_workload_vpc_cidr | ansible.utils.ipv4('prefix') | int <= 26
+    fail_msg: >-
+      Set evpn_aws_workload_vpc_cidr to an IPv4 network between /16 and /26 so each quarter is at least an AWS /28 subnet.
+
 - name: Require admin ingress CIDRs or explicit open ingress
   ansible.builtin.assert:
     that:

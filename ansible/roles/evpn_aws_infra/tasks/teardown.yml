@@ -16,7 +16,7 @@
     region: "{{ evpn_aws_region }}"
     filters:
       "tag:Project": "{{ evpn_aws_project_name }}"
-      instance-state-name: ["running", "stopped"]
+      instance-state-name: ["pending", "running", "stopping", "stopped", "shutting-down"]
   register: _evpn_aws_infra_instances
 
 - name: Terminate EC2 instances
@@ -26,6 +26,43 @@
     region: "{{ evpn_aws_region }}"
     wait: true
   when: _evpn_aws_infra_instances.instances | length > 0
+
+- name: Find workload NAT gateways
+  amazon.aws.ec2_vpc_nat_gateway_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      "tag:Project": "{{ evpn_aws_project_name }}"
+      "tag:Name": "{{ evpn_aws_project_name }}-workload-nat"
+      state: [pending, available, deleting, failed]
+  register: _evpn_aws_infra_nat_gateways
+
+- name: Delete workload NAT gateways
+  amazon.aws.ec2_vpc_nat_gateway:
+    region: "{{ evpn_aws_region }}"
+    nat_gateway_id: "{{ item.nat_gateway_id }}"
+    state: absent
+    wait: true
+  loop: "{{ _evpn_aws_infra_nat_gateways.result }}"
+  loop_control:
+    label: "{{ item.nat_gateway_id }}"
+
+- name: Find workload NAT gateway Elastic IPs
+  amazon.aws.ec2_eip_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      "tag:Project": "{{ evpn_aws_project_name }}"
+      "tag:Name": "{{ evpn_aws_project_name }}-workload-nat"
+  register: _evpn_aws_infra_workload_eips
+
+- name: Release workload Elastic IPs
+  amazon.aws.ec2_eip:
+    region: "{{ evpn_aws_region }}"
+    public_ip: "{{ item.public_ip }}"
+    release_on_disassociation: true
+    state: absent
+  loop: "{{ _evpn_aws_infra_workload_eips.addresses }}"
+  loop_control:
+    label: "{{ item.allocation_id }}"
 
 - name: Find TGW attachments
   amazon.aws.ec2_transit_gateway_vpc_attachment_info:
@@ -97,6 +134,25 @@
   loop_control:
     label: "{{ item.id }}"
   when: _evpn_aws_infra_subnets.subnets | length > 0
+
+- name: Find public workload route tables
+  amazon.aws.ec2_vpc_route_table_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      "tag:Project": "{{ evpn_aws_project_name }}"
+      "tag:Name": "{{ evpn_aws_project_name }}-workload-public"
+  register: _evpn_aws_infra_public_route_tables
+
+- name: Delete public workload route tables
+  amazon.aws.ec2_vpc_route_table:
+    region: "{{ evpn_aws_region }}"
+    route_table_id: "{{ item.id }}"
+    vpc_id: "{{ item.vpc_id }}"
+    lookup: id
+    state: absent
+  loop: "{{ _evpn_aws_infra_public_route_tables.route_tables }}"
+  loop_control:
+    label: "{{ item.id }}"
 
 - name: Find IGWs
   amazon.aws.ec2_vpc_igw_info:

@@ -11,7 +11,9 @@
       - evpn_test_aws_workload_ssh_user | length > 0
       - evpn_aws_ssh_key_name | length > 0
       - evpn_test_aws_workload_inventory is match('^/.+\.ya?ml$')
+      - evpn_test_aws_private_subnet is match('^subnet-[0-9a-f]+$')
       - evpn_test_aws_public_subnet is match('^subnet-[0-9a-f]+$')
+      - evpn_test_aws_private_subnet != evpn_test_aws_public_subnet
       - evpn_aws_admin_cidrs is sequence and evpn_aws_admin_cidrs is not string and evpn_aws_admin_cidrs is not mapping
       - evpn_aws_admin_cidrs | length > 0
 
@@ -30,17 +32,20 @@
     that: not _evpn_aws_workload_inventory_stat.stat.exists
     fail_msg: Use the existing lab inventory without the AWS opt-in, or tear down the lab first.
 
-- name: Find the workload subnet
+- name: Find the workload subnets
   amazon.aws.ec2_vpc_subnet_info:
     region: "{{ evpn_aws_region }}"
-    subnet_ids: ["{{ evpn_test_aws_public_subnet }}"]
+    subnet_ids: ["{{ evpn_test_aws_private_subnet }}", "{{ evpn_test_aws_public_subnet }}"]
   register: _evpn_aws_workload_subnets
 
-- name: Require the workload subnet
+- name: Require both subnets in the same VPC and availability zone
   ansible.builtin.assert:
-    that: _evpn_aws_workload_subnets.subnets | length == 1
+    that:
+      - _evpn_aws_workload_subnets.subnets | length == 2
+      - _evpn_aws_workload_subnets.subnets | map(attribute='vpc_id') | unique | length == 1
+      - _evpn_aws_workload_subnets.subnets | map(attribute='availability_zone') | unique | length == 1
 
-- name: Create lab workload security group
+- name: Create lab workload private security group
   ansible.builtin.command: >
     aws ec2 create-security-group --region {{ evpn_aws_region }}
     --group-name {{ evpn_aws_project_name }}-workload-router
@@ -49,35 +54,91 @@
     --tag-specifications 'ResourceType=security-group,Tags=[{Key=Name,Value={{
       evpn_aws_project_name }}-workload-router-sg},{Key=EGALab,Value={{ evpn_aws_project_name }}}]'
     --query GroupId --output text
-  register: _evpn_aws_workload_sg
+  register: _evpn_aws_workload_private_sg
   changed_when: true
 
-- name: Configure lab workload fabric ingress
+- name: Configure lab workload private security group
   ansible.builtin.command: >
     aws ec2 authorize-security-group-ingress --region {{ evpn_aws_region }}
-    --group-id {{ _evpn_aws_workload_sg.stdout | trim }} --protocol -1 --cidr {{ item | quote }}
+    --group-id {{ _evpn_aws_workload_private_sg.stdout | trim }} --protocol -1 --cidr {{ item | quote }}
   loop: >-
     {{ ([evpn_aws_infra_vpc_cidr, evpn_aws_workload_vpc_cidr] +
          (groups['onprem'] | map('extract', hostvars, 'evpn_bgp_ip') | map('regex_replace', '$', '/32') | list)) | unique }}
   changed_when: true
 
-- name: Configure lab workload SSH ingress
+- name: Create lab workload public security group
+  ansible.builtin.command: >
+    aws ec2 create-security-group --region {{ evpn_aws_region }}
+    --group-name {{ evpn_aws_project_name }}-workload-ssh
+    --description "SSH access to the lab workload instance"
+    --vpc-id {{ _evpn_aws_workload_subnets.subnets[0].vpc_id }}
+    --tag-specifications 'ResourceType=security-group,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-ssh-sg},{Key=EGALab,Value={{ evpn_aws_project_name }}}]'
+    --query GroupId --output text
+  register: _evpn_aws_workload_public_sg
+  changed_when: true
+
+- name: Configure lab workload public security group
   ansible.builtin.command: >
     aws ec2 authorize-security-group-ingress --region {{ evpn_aws_region }}
-    --group-id {{ _evpn_aws_workload_sg.stdout | trim }}
+    --group-id {{ _evpn_aws_workload_public_sg.stdout | trim }}
     --protocol tcp --port 22 --cidr {{ item | quote }}
   loop: "{{ evpn_aws_admin_cidrs | unique }}"
   changed_when: true
 
 - name: Launch lab workload instance
+  vars:
+    _evpn_aws_workload_launch_interfaces:
+      - DeviceIndex: 0
+        SubnetId: "{{ evpn_test_aws_private_subnet }}"
+        Groups: ["{{ _evpn_aws_workload_private_sg.stdout | trim }}"]
+        DeleteOnTermination: true
+      - DeviceIndex: 1
+        SubnetId: "{{ evpn_test_aws_public_subnet }}"
+        Groups: ["{{ _evpn_aws_workload_public_sg.stdout | trim }}"]
+        DeleteOnTermination: true
+    _evpn_aws_workload_user_data: |
+      #!/bin/bash
+      set -euo pipefail
+
+      imds=http://169.254.169.254/latest
+      token=$(curl -fsS --noproxy '*' --retry 5 --max-time 5 -X PUT \
+        -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' "$imds/api/token")
+      metadata() {
+        curl -fsS --noproxy '*' --max-time 5 -H "X-aws-ec2-metadata-token: $token" "$imds/meta-data/$1"
+      }
+
+      for nic in /sys/class/net/*; do
+        read -r mac < "$nic/address"
+        mac_metadata="network/interfaces/macs/$mac"
+        [[ $(metadata "$mac_metadata/device-number" 2>/dev/null) == 1 ]] || continue
+        interface=${nic##*/}
+        ssh_ip=$(metadata "$mac_metadata/local-ipv4s")
+
+        # Keep the private default route; send SSH replies via the public interface's gateway.
+        nmcli connection add type ethernet ifname "$interface" con-name ega-lab-ssh \
+          connection.autoconnect-priority 100 ipv4.method auto ipv4.ignore-auto-dns yes \
+          ipv4.route-table 200 ipv4.routing-rules "priority 100 from $ssh_ip/32 table 200" ipv6.method disabled
+        printf 'net.ipv4.conf.%s.rp_filter = 2\n' "$interface" > /etc/sysctl.d/90-ega-lab-ssh.conf
+        sysctl -p /etc/sysctl.d/90-ega-lab-ssh.conf
+        nmcli connection up ega-lab-ssh
+
+        # Bind SSH to the address that AWS maps to the Elastic IP.
+        printf 'ListenAddress %s\n' "$ssh_ip" > /etc/ssh/sshd_config.d/20-ega-lab-ssh.conf
+        sshd -t
+        systemctl reload sshd
+        exit 0
+      done
+      echo 'Lab SSH network interface was not found' >&2
+      exit 1
   ansible.builtin.command: >
     aws ec2 run-instances --region {{ evpn_aws_region }}
     --image-id {{ evpn_test_aws_workload_ami }}
     --instance-type {{ evpn_aws_instance_type | quote }}
     --key-name {{ evpn_aws_ssh_key_name | quote }}
-    --subnet-id {{ evpn_test_aws_public_subnet }}
-    --security-group-ids {{ _evpn_aws_workload_sg.stdout | trim }}
-    --associate-public-ip-address
+    --network-interfaces {{ _evpn_aws_workload_launch_interfaces | to_json | quote }}
+    --metadata-options HttpTokens=required
+    --user-data {{ _evpn_aws_workload_user_data | quote }}
     --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value={{
       evpn_aws_project_name }}-workload-router},{Key=EGALab,Value={{ evpn_aws_project_name }}}]'
     --query "Instances[0].InstanceId" --output text
@@ -90,28 +151,56 @@
     --instance-ids {{ _evpn_aws_workload_instance_id.stdout | trim }}
   changed_when: false
 
-- name: Get lab workload addresses
+- name: Get lab workload interfaces
   ansible.builtin.command: >
     aws ec2 describe-instances --region {{ evpn_aws_region }}
     --instance-ids {{ _evpn_aws_workload_instance_id.stdout | trim }}
-    --query 'Reservations[0].Instances[0].{public:PublicIpAddress,private:PrivateIpAddress}'
+    --query 'Reservations[0].Instances[0].NetworkInterfaces'
     --output json
-  register: _evpn_aws_workload_addresses
+  register: _evpn_aws_workload_interfaces
   changed_when: false
 
-- name: Disable source/dest check on the lab instance
+- name: Disable source/dest check on the private lab interface
+  vars:
+    _evpn_aws_workload_private_interface: >-
+      {{ _evpn_aws_workload_interfaces.stdout | from_json
+         | selectattr('Attachment.DeviceIndex', 'equalto', 0) | first }}
   ansible.builtin.command: >
-    aws ec2 modify-instance-attribute --region {{ evpn_aws_region }}
-    --instance-id {{ _evpn_aws_workload_instance_id.stdout | trim }}
+    aws ec2 modify-network-interface-attribute --region {{ evpn_aws_region }}
+    --network-interface-id {{ _evpn_aws_workload_private_interface.NetworkInterfaceId }}
     --source-dest-check '{"Value": false}'
   changed_when: false
 
+- name: Allocate the lab SSH address
+  ansible.builtin.command: >
+    aws ec2 allocate-address --region {{ evpn_aws_region }} --domain vpc
+    --tag-specifications 'ResourceType=elastic-ip,Tags=[{Key=Name,Value={{
+      evpn_aws_project_name }}-workload-ssh},{Key=EGALab,Value={{ evpn_aws_project_name }}}]'
+    --output json
+  register: _evpn_aws_workload_ssh_eip
+  changed_when: true
+
+- name: Associate the SSH address with the public interface
+  vars:
+    _evpn_aws_workload_public_interface: >-
+      {{ _evpn_aws_workload_interfaces.stdout | from_json
+         | selectattr('Attachment.DeviceIndex', 'equalto', 1) | first }}
+  ansible.builtin.command: >
+    aws ec2 associate-address --region {{ evpn_aws_region }}
+    --allocation-id {{ (_evpn_aws_workload_ssh_eip.stdout | from_json).AllocationId }}
+    --network-interface-id {{ _evpn_aws_workload_public_interface.NetworkInterfaceId }}
+  changed_when: true
+
 - name: Set lab workload inventory variables
+  vars:
+    _evpn_aws_workload_private_interface: >-
+      {{ _evpn_aws_workload_interfaces.stdout | from_json
+         | selectattr('Attachment.DeviceIndex', 'equalto', 0) | first }}
   ansible.builtin.set_fact:
     _evpn_aws_workload_host_vars:
-      ansible_host: "{{ (_evpn_aws_workload_addresses.stdout | from_json).public }}"
+      ansible_host: "{{ (_evpn_aws_workload_ssh_eip.stdout | from_json).PublicIp }}"
       ansible_user: "{{ evpn_test_aws_workload_ssh_user }}"
-      evpn_bgp_ip: "{{ (_evpn_aws_workload_addresses.stdout | from_json).private }}"
+      evpn_bgp_ip: "{{ _evpn_aws_workload_private_interface.PrivateIpAddress }}"
 
 - name: Write the lab workload inventory
   ansible.builtin.copy:
