@@ -16,7 +16,8 @@ all:
 
     # Used only for AWS provisioning.
     # FIXME: provision_aws creates only one relay, not an HA pair; prepare the second relay separately.
-    evpn_aws_admin_cidr: 198.51.100.200/32  # Permitted SSH source network; no safe default.
+    evpn_aws_admin_cidrs:  # Permitted SSH source networks; no safe default.
+      - 198.51.100.200/32
     evpn_aws_ssh_key_name: example-existing-key  # Existing EC2 SSH key pair; replace the lab default.
     evpn_aws_ami: ami-REPLACE_ME  # Select an AMI with the EGA runtime; the default lookup is plain CentOS.
     # evpn_aws_instance_type: t3.small  # EC2 router instance type.

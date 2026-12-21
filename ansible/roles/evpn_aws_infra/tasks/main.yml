@@ -12,10 +12,10 @@
 - name: Validate AWS provisioning inputs
   ansible.builtin.include_tasks: validate.yml
 
-- name: Set AWS region
+- name: Set AWS region and ingress prefixes
   ansible.builtin.set_fact:
     _evpn_aws_infra_region: "{{ evpn_aws_region }}"
-    _evpn_aws_infra_admin_cidr: "{{ evpn_aws_admin_cidr if evpn_aws_admin_cidr | length > 0 else '0.0.0.0/0' }}"
+    _evpn_aws_infra_admin_cidrs: "{{ evpn_aws_admin_cidrs or ['0.0.0.0/0'] }}"
     _evpn_aws_infra_onprem_prefixes: >-
       {{ groups['onprem'] | map('extract', hostvars, 'evpn_bgp_ip')
          | map('regex_replace', '$', '/32') | list }}
@@ -287,15 +287,17 @@
   changed_when: true
 
 - name: Configure Infra SG rules
-  # Admin-plane ingress scoped to evpn_aws_admin_cidr, not 0.0.0.0/0 (source-audit.md §1).
+  # Admin-plane ingress scoped to evpn_aws_admin_cidrs, not 0.0.0.0/0 (source-audit.md §1).
   ansible.builtin.shell: |
     SG={{ _evpn_aws_infra_infra_sg.stdout | trim }}
+    {% for cidr in _evpn_aws_infra_admin_cidrs %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol tcp --port 22 --cidr {{ _evpn_aws_infra_admin_cidr }} 2>/dev/null || true
+      --protocol tcp --port 22 --cidr {{ cidr | quote }} 2>/dev/null || true
     {% if evpn_transport_type == 'wireguard' %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol udp --port {{ evpn_wireguard_port }} --cidr {{ _evpn_aws_infra_admin_cidr }} 2>/dev/null || true
+      --protocol udp --port {{ evpn_wireguard_port }} --cidr {{ cidr | quote }} 2>/dev/null || true
     {% endif %}
+    {% endfor %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
       --protocol -1 --cidr {{ evpn_aws_infra_vpc_cidr }} 2>/dev/null || true
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
@@ -321,8 +323,10 @@
 - name: Configure Workload SG rules
   ansible.builtin.shell: |
     SG={{ _evpn_aws_infra_workload_sg.stdout | trim }}
+    {% for cidr in _evpn_aws_infra_admin_cidrs %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
-      --protocol tcp --port 22 --cidr {{ _evpn_aws_infra_admin_cidr }} 2>/dev/null || true
+      --protocol tcp --port 22 --cidr {{ cidr | quote }} 2>/dev/null || true
+    {% endfor %}
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \
       --protocol -1 --cidr {{ evpn_aws_infra_vpc_cidr }} 2>/dev/null || true
     aws ec2 authorize-security-group-ingress --region {{ _evpn_aws_infra_region }} --group-id $SG \

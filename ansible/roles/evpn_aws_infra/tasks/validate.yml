@@ -1,6 +1,5 @@
 ---
-# Controller-side input checks only. Argument specs own presence, types and choices;
-# these assertions and per-appliance validators run before derived facts or AWS calls.
+# Controller-side input checks before any AWS calls.
 - name: Require the WireGuard port
   when: evpn_transport_type == 'wireguard'
   ansible.builtin.assert:
@@ -10,13 +9,23 @@
 - name: Validate the project name
   ansible.builtin.include_tasks: project_name.yml
 
-- name: Validate admin CIDR is configured
+- name: Require admin ingress CIDRs or explicit open ingress
   ansible.builtin.assert:
     that:
-      - (evpn_aws_admin_cidr | length > 0) or evpn_aws_allow_open_admin_cidr
-    fail_msg: "Set evpn_aws_admin_cidr, or evpn_aws_allow_open_admin_cidr: true for a disposable lab only."
-    success_msg: "Admin CIDR configured: {{ evpn_aws_admin_cidr | default('0.0.0.0/0 (explicitly allowed)') }}"
-  run_once: true
+      - evpn_aws_admin_cidrs is sequence and evpn_aws_admin_cidrs is not string and evpn_aws_admin_cidrs is not mapping
+      - (evpn_aws_admin_cidrs | length > 0) or evpn_aws_allow_open_admin_cidr
+    fail_msg: >-
+      Set evpn_aws_admin_cidrs to a list of IPv4 CIDRs.
+      Use evpn_aws_allow_open_admin_cidr: true with an empty list only for a disposable lab.
+
+- name: Validate each admin ingress CIDR
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item is match('^[0-9.]+/[0-9]+$')
+      - item | ansible.utils.ipv4 is not false
+    fail_msg: Each entry in evpn_aws_admin_cidrs must be an IPv4 CIDR such as 198.51.100.20/32.
+  loop: "{{ evpn_aws_admin_cidrs }}"
 
 - name: Require on-prem appliance inventory for AWS provisioning
   ansible.builtin.assert:

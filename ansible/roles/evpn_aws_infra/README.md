@@ -90,16 +90,19 @@ exist. It and the controller tasks need `ec2:DescribeVpnConnections` (provisioni
 and, for teardown with every transport, `ec2:DeleteVpnConnection`, `ec2:DescribeTransitGatewayAttachments` and
 `ec2:DeleteCustomerGateway`.
 
-## Required: `evpn_aws_admin_cidr`
+## Required: `evpn_aws_admin_cidrs`
 
-No safe default exists for admin-plane ingress (source-audit.md §1). Set:
+No safe default exists for admin-plane ingress (source-audit.md §1). List the
+IPv4 CIDRs to allow for SSH and, when enabled, WireGuard:
 
 ```yaml
-evpn_aws_admin_cidr: 203.0.113.4/32
+evpn_aws_admin_cidrs:
+  - 198.51.100.200/32
+  - 203.0.113.10/32
 ```
 
-Set `evpn_aws_allow_open_admin_cidr: true` only for a disposable lab —
-never in CI.
+Set `evpn_aws_allow_open_admin_cidr: true` with an empty list only for a disposable
+lab — never in CI.
 
 ## Inputs and returned facts
 

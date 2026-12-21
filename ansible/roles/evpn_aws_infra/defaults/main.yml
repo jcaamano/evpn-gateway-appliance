@@ -15,7 +15,7 @@ evpn_aws_ssh_key_name: bgp-poc  # noqa: var-naming[no-role-prefix]
 # If empty, the role looks up the latest CentOS Stream 10 AMI.
 evpn_aws_ami: ""  # noqa: var-naming[no-role-prefix]
 
-# Required: CIDR allowed SSH/WireGuard admin ingress. No safe default (source-audit.md §1, "SSH open to 0.0.0.0/0").
-evpn_aws_admin_cidr: ""  # noqa: var-naming[no-role-prefix]
+# Required: source CIDRs for SSH/WireGuard ingress. No safe default (source-audit.md §1, "SSH open to 0.0.0.0/0").
+evpn_aws_admin_cidrs: []  # noqa: var-naming[no-role-prefix]
 # Set true only for a disposable, fully isolated lab; never in CI.
 evpn_aws_allow_open_admin_cidr: false  # noqa: var-naming[no-role-prefix]

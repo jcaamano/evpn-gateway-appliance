@@ -35,10 +35,13 @@ argument_specs:
         type: str
         default: ""
         description: AMI ID for the routers. If left empty, the latest CentOS Stream 10 x86_64 AMI published by the CentOS project is looked up automatically.
-      evpn_aws_admin_cidr:
-        type: str
-        default: ""
-        description: CIDR allowed inbound for SSH and WireGuard admin access. Required unless evpn_aws_allow_open_admin_cidr is set.
+      evpn_aws_admin_cidrs:
+        type: list
+        elements: str
+        default: []
+        description:
+          - List of IPv4 source CIDRs allowed inbound for SSH and, when enabled, WireGuard.
+          - Required unless evpn_aws_allow_open_admin_cidr is set.
       evpn_aws_allow_open_admin_cidr:
         type: bool
         default: false

@@ -11,7 +11,7 @@ Scope  New name/path                                        Prototype name/path
 h      ansible_connection                                   ansible_connection
 h      ansible_host                                         ansible_host
 h      ansible_user                                         ansible_user
-a      evpn_aws_admin_cidr                                  evpn_aws_infra_admin_cidr
+a      evpn_aws_admin_cidrs[]                               evpn_aws_infra_admin_cidr
 a      evpn_aws_allow_open_admin_cidr                       evpn_aws_infra_allow_open_admin_cidr
 a      evpn_aws_ami                                         evpn_aws_infra_router_ami
 a      evpn_aws_infra_vpc_cidr                              [evpn_aws_infra_infra_vpc_cidr, infra_vpc_cidr]
@@ -127,7 +127,8 @@ Global variables:
 ---
 evpn_aws_project_name: example-ega
 evpn_aws_ssh_key_name: example-existing-key
-evpn_aws_admin_cidr: 198.51.100.200/32
+evpn_aws_admin_cidrs:
+  - 198.51.100.200/32
 evpn_aws_infra_vpc_cidr: 10.100.0.0/16  # public-safe: ok — synthetic infra VPC
 evpn_aws_workload_vpc_cidr: 10.200.0.0/16  # public-safe: ok — synthetic workload VPC
 evpn_bgp_workload_asn: 65200
