@@ -1,107 +1,123 @@
 ---
 argument_specs:
   main:
-    short_description: Configure the cloud-side EVPN relay (terminates WireGuard, if used, and configures FRR).
+    short_description: Configure the cloud EVPN Gateway Appliance.
     description:
-      - Terminates WireGuard from the on-prem appliance (with aws_vpn, the AWS VPN
-        ends at the TGW instead) and configures FRR as a route relay (not a
-        VTEP) between the on-prem appliance and the workload-side VTEPs, using
-        attribute-unchanged next-hop so VTEP IPs are preserved end-to-end.
-      - Workload peers are read from the cloud_workload inventory group.
+      - Configures FRR on the cloud_infra appliances to relay BGP EVPN routes between
+        the on-premises appliances and workload peers.
+      - At least one cloud appliance is required. Up to two can be specified for high availability
+        except when using the WireGuard transport.
+      - Workload peers are the OpenShift nodes in the cloud that participate in BGP EVPN for the
+        stretched networks.
+        The role discovers these peers if cloud_workload is empty or absent.
+      - When WireGuard is selected, the role also configures the cloud tunnel endpoint.
     options: &role_options
-      evpn_bgp_workload_namespace:
-        type: str
-        default: openshift-frr-k8s
-        description: Namespace searched for frr-k8s pods.
-      evpn_bgp_workload_label:
-        type: str
-        default: app=frr-k8s
-        description: Label selector matching frr-k8s pods.
-      evpn_bgp_ip:
-        type: str
-        required: true
-        description: Private IP of the host this role runs on; used as the FRR relay's BGP router-id.
-      evpn_transport_type:
-        type: str
-        required: true
-        choices: [wireguard, aws_vpn, direct-connect]
-        description: Shared fabric transport selector. This role configures the WireGuard endpoint only; other transports are provided separately.
-      evpn_wireguard_tunnel_ip:
-        type: str
-        description: WireGuard interface IPv4 address including its prefix.
-      evpn_transport_mtu_mode:
-        type: str
-        choices: [safe, unsafe]
-        description: Intended underlay MTU regime; implementation remains pending.
-      evpn_wireguard_endpoint_ip:
-        type: str
-        description: Outer WireGuard endpoint IPv4 address used by the appliance.
-      evpn_wireguard_port:
-        type: int
-        description: WireGuard listen port. Set on the WireGuard server interface.
       evpn_bgp_asn:
         type: int
         required: true
-        description: BGP ASN of the infra relay.
-      evpn_bgp_workload_asn:
-        type: int
+        description: >-
+          Cloud appliance BGP ASN, from 1 to 4294967295.
+          The cloud appliance ASN must differ from every on-premises peer ASN and from
+          evpn_bgp_workload_asn.
+      evpn_bgp_ip:
+        type: str
         required: true
-        description: Shared BGP ASN of the workload-side VTEPs.
+        description: >-
+          IPv4 address of the cloud appliance, without a prefix. Used as its BGP router ID.
+          Also required for each peer in onprem and cloud_workload, with a distinct address for
+          each peer.
       evpn_bgp_max_prefix:
         type: int
         default: 1000
-        description: Defensive maximum-prefix limit applied to EVPN neighbors.
+        description: Maximum number of prefixes accepted per EVPN peer, from 1 to 4294967295.
+      evpn_bgp_workload_asn:
+        type: int
+        required: true
+        description: >-
+          Shared BGP ASN of the workload peers, from 1 to 4294967295 and distinct from
+          the appliance ASNs.
+      evpn_bgp_workload_label:
+        type: str
+        default: app=frr-k8s
+        description: Kubernetes label selector matching frr-k8s pods.
+      evpn_bgp_workload_namespace:
+        type: str
+        default: openshift-frr-k8s
+        description: >-
+          Kubernetes namespace searched for running frr-k8s pods during workload peer discovery.
       evpn_stretches:
         type: list
         elements: dict
         required: true
         description: >-
-          VLAN stretches extended between on-prem and cloud; the same list must
+          VLAN stretches between on-premises and workload networks. The same list must
           be configured consistently across the fabric roles. Only subnet is
           used here, for the WireGuard AllowedIPs.
         options:
-          subnet:
-            type: str
-            description: Canonical IPv4 subnet for this stretch. Required for WireGuard server AllowedIPs.
-          vlan:
-            type: int
-            description: VLAN ID; the VNI is always 10000 + vlan. Part of the shared playbook configuration model; not used by this role.
           name:
             type: str
-            description: Human-readable stretch name. Part of the shared playbook configuration model; not used by this role.
+            description: Unique, nonempty stretch name.
           onprem_gateway:
             type: str
-            description: Gateway IP on the on-prem bridge SVI for this stretch. Part of the shared playbook configuration model; not used by this role.
+            description: >-
+              Gateway IP on the on-premises bridge SVI for this stretch.
+              Part of the shared playbook configuration model; not used by this role.
+          subnet:
+            type: str
+            description: >-
+              Unique canonical IPv4 network CIDR with a prefix length of 30 or less.
+              Required by this role when using WireGuard.
+          vlan:
+            type: int
+            description: Unique VLAN ID from 2 to 4094. The VNI is 10000 plus the VLAN ID.
+      evpn_transport_mtu_mode:
+        type: str
+        choices: [safe, unsafe]
+        description: Intended underlay MTU regime; implementation remains pending.
+      evpn_transport_type:
+        type: str
+        required: true
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Transport type between the on-premises network and the cloud.
+      evpn_wireguard_endpoint_ip:
+        type: str
+        description: >-
+          Outer IPv4 address, without a prefix, that the on-premises appliance uses to reach the
+          WireGuard endpoint.
+      evpn_wireguard_port:
+        type: int
+        description: Required for WireGuard. UDP listen port from 1 to 65535 on the cloud appliance.
+      evpn_wireguard_tunnel_ip:
+        type: str
+        description: >-
+          Required for WireGuard. IPv4 address of the appliance's tunnel interface, including
+          its prefix. BGP peering uses the tunnel addresses, which must be distinct and in the
+          same subnet.
   validate:
-    short_description: Validate the infra relay inputs without changing the host.
-    description:
-      - >-
-        Checks the same input contract as main, followed by the role's semantic
-        assertions. Requires this role's inputs and inventory peer metadata.
+    short_description: Validate the inventory against the role's requirements locally
     options: *role_options
   health_check:
-    short_description: Check the running relay without deploying or changing its configuration.
+    short_description: Checks the cloud appliance's health
     description:
-      - Checks FRR, BGP sessions, received EVPN prefixes, WireGuard when selected, and the absence of VXLAN interfaces.
-      - Uses the cloud_workload inventory peers, or discovers frr-k8s peers on the controller when that group is empty.
-      - Requires the same complete role inputs as main, even where the checks consume only a subset.
+      - Checks the cloud appliance's health, including whether the FRR container is
+        running and BGP sessions with on-premises peers are established and
+        healthy. With wireguard, also checks that a handshake has occurred.
     options:
       <<: *role_options
       evpn_health_check_workload:
         type: bool
         default: false
-        description: Run the workload-object-dependent checks (workload BGP sessions and EVPN prefixes).
+        description: >-
+          Checks that BGP sessions with workload peers are established and healthy.
+          When enabled, the cloud health check discovers peers if cloud_workload is empty or absent.
   validate_onprem:
-    short_description: Validate appliance inventory inputs consumed by the infra relay
-    description:
-      - Validate supplies each appliance's existing input variables explicitly from inventory.
-      - Checks only the appliance BGP inputs, without requiring its trunk, stretches, VPN handoff or a target connection.
+    short_description: Validation of BGP settings for an on-premises peer
     options:
-      evpn_bgp_ip:
-        type: str
-        required: true
-        description: Appliance BGP IPv4 address without a prefix.
       evpn_bgp_asn:
         type: int
         required: true
-        description: Appliance BGP ASN.
+        description: On-premises peer's BGP ASN, from 1 to 4294967295.
+      evpn_bgp_ip:
+        type: str
+        required: true
+        description: On-premises peer's BGP IPv4 address without a prefix.

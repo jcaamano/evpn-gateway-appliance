@@ -22,7 +22,12 @@ FULL = "20 packets transmitted, 20 received, 0% packet loss, time 3805ms"
 FAKE_K8S_INFO = """#!/usr/bin/python
 import json, os
 from ansible.module_utils.basic import AnsibleModule
-m = AnsibleModule(argument_spec=dict(api_version=dict(), kind=dict(), name=dict()), supports_check_mode=True)
+m = AnsibleModule(
+    argument_spec=dict(api_version=dict(), kind=dict(), name=dict(), namespace=dict(),
+                       field_selectors=dict(type="list", elements="str"),
+                       label_selectors=dict(type="list", elements="str")),
+    supports_check_mode=True,
+)
 if not os.environ.get("FAKE_K8S"):
     m.fail_json(msg="fake k8s_info: no cluster")
 m.exit_json(changed=False, resources=json.loads(os.environ["FAKE_K8S"]).get(m.params["kind"], []))
@@ -94,7 +99,8 @@ CASES = [
     ("baseline, no output", "baseline.yml", vars_(ping_out=""), "No reply"),
     ("baseline without RTT", "baseline.yml", vars_(ping_out=FULL), None),
     # With no peers discovered or listed, a baseline of nothing must not pass.
-    ("baseline without workload VTEPs", "baseline.yml", vars_(ping_out=OK, no_workload=True), "No cloud_workload peers"),
+    ("baseline without workload VTEPs", "baseline.yml", vars_(ping_out=OK, no_workload=True),
+     "No running frr-k8s pods", json.dumps({"Pod": []})),
     ("baseline kept for every appliance", "baseline.yml", vars_(ping_out=PART, appliances=["appliance", "appliance2"]),
      'stats:"appliance": {|"appliance2": {'),
 ]

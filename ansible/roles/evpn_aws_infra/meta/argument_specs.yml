@@ -1,105 +1,112 @@
 ---
 argument_specs:
   main:
-    short_description: Provision AWS infrastructure for one cloud appliance in an EC2 instance.
+    short_description: Provision AWS infrastructure for the cloud EVPN Gateway Appliance.
     description:
-      - Provisions the infra and workload VPCs, the transit gateway, and the cloud appliance and its security group.
-      - For IPsec, it also creates a Site-to-Site VPN per on-premises appliance; AWS generates the tunnel preshared keys, and tasks_from vpn_handoff reads them.
-      - Appliance BGP addresses, customer gateway inputs and tunnel records are read from the onprem hosts' inventory variables.
+      - Creates the infrastructure and OpenShift workload VPCs, a Transit Gateway, and the
+        cloud appliance's EC2 instance and security group in a single availability zone.
+      - With WireGuard, opens WireGuard ingress and routes on-premises traffic through
+        the cloud appliance.
+      - With AWS VPN, creates a customer gateway and a two-tunnel Site-to-Site VPN on the
+        Transit Gateway for each on-premises appliance.
     options: &role_options
-      evpn_aws_region:
-        type: str
-        default: eu-west-1
-        description: AWS region to provision the infrastructure in.
-      evpn_aws_project_name:
-        type: str
-        default: evpn-poc
-        description: Resource-name prefix and project tag identifying the created resources.
-      evpn_aws_infra_vpc_cidr:
-        type: str
-        default: 10.100.0.0/16
-        description: CIDR block for the infra VPC. Defaults to the shared `evpn_aws_infra_vpc_cidr`.
-      evpn_aws_workload_vpc_cidr:
-        type: str
-        default: 10.200.0.0/16
-        description: IPv4 CIDR block between /16 and /26. The private and public subnets each use one quarter of this block.
-      evpn_aws_instance_type:
-        type: str
-        default: t3.small
-        description: EC2 instance type for the cloud appliance.
-      evpn_aws_ssh_key_name:
-        type: str
-        default: bgp-poc
-        description: Name of an EC2 key pair for SSH access; must already exist in the target AWS account and region.
-      evpn_aws_ami:
-        type: str
-        default: ""
-        description: >-
-          AMI ID for the cloud appliance. If left empty, the latest CentOS Stream 10 x86_64 AMI published by the CentOS project is looked up automatically.
       evpn_aws_admin_cidrs:
         type: list
         elements: str
         default: []
         description:
-          - List of IPv4 source CIDRs allowed inbound for SSH and, when enabled, WireGuard.
-          - Required unless evpn_aws_allow_open_admin_cidr is set.
+          - IPv4 source CIDRs allowed inbound for SSH and, when enabled, WireGuard.
+          - Must contain at least one CIDR unless evpn_aws_allow_open_admin_cidr is true.
       evpn_aws_allow_open_admin_cidr:
         type: bool
         default: false
-        description: Explicitly allow admin ingress from 0.0.0.0/0. For disposable labs only.
-      evpn_transport_type:
+        description: >-
+          Allow SSH and, when enabled, WireGuard ingress from 0.0.0.0/0 if evpn_aws_admin_cidrs
+          is empty. For disposable labs only.
+      evpn_aws_ami:
         type: str
-        required: true
-        choices: [wireguard, aws_vpn]
-        description: Shared transport selector; determines transport-specific provisioning.
-      evpn_wireguard_port:
-        type: int
-        description: WireGuard UDP port opened on the infra security group.
+        default: ""
+        description: ID of the EVPN Gateway Appliance AMI in the target AWS region.
+      evpn_aws_infra_vpc_cidr:
+        type: str
+        default: 10.100.0.0/16
+        description: IPv4 CIDR of the infrastructure VPC containing the cloud appliance.
+      evpn_aws_instance_type:
+        type: str
+        default: t3.small
+        description: EC2 instance type for the cloud appliance.
+      evpn_aws_project_name:
+        type: str
+        description: >-
+          Resource name prefix and Project tag. Start with an ASCII letter or digit and use
+          only ASCII letters, digits, periods, underscores, and hyphens.
+      evpn_aws_region:
+        type: str
+        default: eu-west-1
+        description: AWS region containing the project resources.
+      evpn_aws_ssh_key_name:
+        type: str
+        description: >-
+          Name of an EC2 key pair for SSH access. It must exist in the target AWS account
+          and region.
+      evpn_aws_workload_vpc_cidr:
+        type: str
+        default: 10.200.0.0/16
+        description: >-
+          IPv4 CIDR of the workload VPC, with a prefix length from 16 to 26. The private and
+          public subnets use the first and second quarters of the CIDR, respectively.
       evpn_transport_mtu_mode:
         type: str
         choices: [safe, unsafe]
         description: Intended underlay MTU regime; implementation remains pending.
+      evpn_transport_type:
+        type: str
+        required: true
+        choices: [wireguard, aws_vpn]
+        description: Transport type between the on-premises network and the cloud.
+      evpn_wireguard_port:
+        type: int
+        description: >-
+          Required for WireGuard. UDP listen port opened on the cloud appliance's security group.
   validate:
-    short_description: Validate AWS provisioning inputs without changing hosts or AWS
-    description:
-      - Checks the same input contract as main, followed by shared semantic checks and each appliance's inventory inputs.
-      - Runs on the controller without contacting appliances or AWS. AWS-dependent VPN preflight remains part of main.
+    short_description: Validate AWS provisioning inventory locally.
     options: *role_options
   validate_onprem:
-    short_description: Validate appliance inventory inputs consumed by AWS provisioning
-    description:
-      - Validate invokes this entry point on the controller with each appliance's existing input variables explicitly selected from inventory.
-      - Checks each appliance's BGP address and, for aws_vpn, its customer gateway, ASN and tunnel inputs.
-      - Does not require trunk interfaces, stretches, workload discovery or a complete VPN handoff.
+    short_description: Validation of AWS provisioning inputs for an on-premises appliance.
     options:
       evpn_bgp_ip:
         type: str
         required: true
-        description: Appliance's plain IPv4 address used to derive AWS route and security-group prefixes.
+        description: >-
+          IPv4 address of the on-premises appliance, without a prefix. Used to derive AWS
+          route and security group prefixes.
   validate_onprem_vpn:
-    short_description: Validate one appliance's AWS VPN inventory inputs
-    description:
-      - Validates the appliance inputs supplied by validate_onprem before AWS provisioning.
-      - Checks presence, types and tunnel record structure without contacting the appliance or AWS.
-      - Provisioning separately checks address and ASN bounds, tunnel network rules and consistency across appliances.
+    short_description: Validation of AWS VPN inputs for an on-premises appliance.
     options:
+      evpn_aws_vpn_bgp_asn:
+        type: int
+        description: >-
+          Shared AWS Transit Gateway BGP ASN. If specified, it must be 64512.
       evpn_aws_vpn_customer_gateway_ip:
         type: str
         required: true
-        description: Appliance's static public IPv4 address used to identify its AWS customer gateway and VPN connection.
-      evpn_bgp_asn:
-        type: int
-        required: true
-        description: Appliance's BGP ASN used as its AWS customer gateway ASN.
-      evpn_aws_vpn_bgp_asn:
-        type: int
-        description: Shared TGW Amazon-side ASN inherited by the appliance. When omitted, the VPN handoff discovers it from AWS.
+        description: >-
+          Required for AWS VPN. Public IPv4 address of the appliance or its NAT device,
+          without a prefix. Each appliance must have a distinct customer gateway address.
       evpn_aws_vpn_tunnels:
-        # Automatic validation can print type errors without censoring no_log values.
-        # Keep this raw and check its shape with secret-safe assertions in tasks/validate_onprem_vpn.yml.
         type: raw
         required: true
         no_log: true
+        description: |-
+          Required for AWS VPN. A list of exactly two dictionaries, one per tunnel:
+
+          - inside_cidr: Network for the BGP addresses inside the tunnel. Use a canonical /30
+            within 169.254.0.0/16, distinct across all appliances' tunnels. AWS reserves
+            169.254.0.0/30 through 169.254.5.0/30 and 169.254.169.252/30.
+      evpn_bgp_asn:
+        type: int
+        required: true
         description: >-
-          Exactly two tunnel records, each with an inside_cidr string. Provisioning needs no outside_ip or
-          secret_preshared_key; those may be supplied by an explicit handoff or discovered from AWS afterward.
+          BGP ASN of the on-premises appliance, used as the AWS customer gateway ASN.
+          The role requires a distinct ASN for each appliance, from 1 to 4294967294,
+          excluding the Transit Gateway ASN (64512) and AWS-reserved 7224, 9059, 10124, and 17943.

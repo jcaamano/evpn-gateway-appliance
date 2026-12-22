@@ -1,5 +1,11 @@
 ---
 # Loss and RTT from the VTEP address to each workload VTEP (the cloud_workload peers).
+- name: Discover OCP frr-k8s workload peers
+  ansible.builtin.include_role:
+    name: evpn_cloud_infra
+    tasks_from: discover_peers
+  when: groups['cloud_workload'] | default([]) | length == 0
+
 - name: "HEALTH [onprem]: Require workload VTEPs to measure"
   ansible.builtin.assert:
     that: _evpn_onprem_appliance_health_workload_ips | length > 0

@@ -1,9 +1,10 @@
 ---
 argument_specs:
   main:
-    short_description: Reconcile the desired configuration on an appliance running systemd-managed FRR.
+    short_description: Apply FRR configuration on the appliance.
     options:
       evpn_frr_config_template:
         type: str
         required: true
-        description: Template filename relative to the calling role's templates directory.
+        description: >-
+          FRR configuration template filename relative to the calling role's templates directory.

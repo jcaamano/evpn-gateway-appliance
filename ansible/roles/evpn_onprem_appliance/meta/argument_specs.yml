@@ -1,156 +1,166 @@
 ---
 argument_specs:
   main:
-    short_description: Configure the on-prem EVPN appliance (VTEP, VLAN trunk, tunnel).
+    short_description: Configure the on-premises EVPN Gateway Appliance.
     description:
-      - >-
-        Brings up the on-prem side of the EVPN fabric: the transport endpoint,
-        the VLAN trunk on a physical interface, per-stretch VXLAN interfaces
-        and bridges, and FRR configured as the on-prem VTEP.
+      - Configures FRR to peer with the cloud appliances.
+      - Configures Linux networking to connect local VLANs to the stretched networks.
+      - Up to two on-premises appliances can be specified for all-active multihoming except when
+        using the WireGuard transport.
     options: &role_options
-      evpn_aws_vpn_tunnels:
-        # The automatic role validation action prints type errors without censoring no_log values.
-        # Check the schema with secret-safe assertions in tasks/validate.yml and validate_ipsec_handoff.yml.
-        type: raw
-        no_log: true
-        description: >-
-          Exactly two tunnel records with inside_cidr, outside_ip and secret_preshared_key.
-          deploy.yml fetches missing endpoints and keys from AWS by inside_cidr; explicit Ansible Vault records
-          are also supported. Never log or cache keys. Tunnels are numbered by inside_cidr, sorted as strings.
-      evpn_aws_vpn_customer_gateway_ip:
-        type: str
-        description: Customer gateway static public IPv4 address, also used as the Libreswan leftid behind NAT.
-      evpn_aws_vpn_bgp_asn:
-        type: int
-        description: >-
-          Shared AWS transit gateway BGP ASN, distinct from the appliance ASN.
-          deploy.yml reads it from AWS when omitted; supply it when configuring the role with an explicit handoff.
-      evpn_transport_type:
-        type: str
-        required: true
-        choices: [wireguard, aws_vpn, direct-connect]
-        description: Shared fabric transport selector; Direct Connect's underlay is provided separately.
-      evpn_transport_mtu_mode:
-        type: str
-        choices: [safe, unsafe]
-        description: Intended underlay MTU regime; implementation remains pending.
-      evpn_bgp_ip:
-        type: str
-        required: true
-        description: Shared EVPN BGP address, router ID and VXLAN endpoint, without a prefix.
-      evpn_wireguard_tunnel_ip:
-        type: str
-        description: WireGuard interface IPv4 address including its prefix; the address must equal evpn_bgp_ip.
-      evpn_wireguard_port:
-        type: int
-        description: Shared WireGuard listen port.
       evpn_aws_infra_vpc_cidr:
         type: str
         default: 10.100.0.0/16
-        description: CIDR of the infra VPC; routed to the cloud over the tunnel.
+        description: IPv4 CIDR of the infrastructure VPC containing the cloud appliances.
+      evpn_aws_vpn_bgp_asn:
+        type: int
+        description: >-
+          Shared AWS Transit Gateway BGP ASN, from 1 to 4294967295 and distinct from
+          the appliance ASN.
+      evpn_aws_vpn_customer_gateway_ip:
+        type: str
+        description: >-
+          Required for AWS VPN. Public IPv4 address of the appliance or its NAT device,
+          without a prefix.
+      evpn_aws_vpn_tunnels:
+        type: raw
+        no_log: true
+        description: |-
+          Required for AWS VPN. A list of exactly two dictionaries, one per tunnel:
+
+          - inside_cidr: Network for the BGP addresses inside the tunnel. Use a canonical /30
+            within 169.254.0.0/16, distinct for each tunnel.
+          - outside_ip: Public IPv4 address of the AWS tunnel endpoint. Specify it without
+            a prefix; the two endpoint addresses must differ.
+          - secret_preshared_key: Shared secret the appliance and AWS use to authenticate the
+            tunnel. Use 16 to 64 characters: letters, digits, periods, or underscores. The key
+            cannot start with zero.
       evpn_aws_workload_vpc_cidr:
         type: str
         default: 10.200.0.0/16
-        description: CIDR of the workload VPC; routed to the cloud over the tunnel.
+        description: IPv4 CIDR of the workload VPC containing the workload peers.
+      evpn_bgp_asn:
+        type: int
+        required: true
+        description: >-
+          BGP ASN of the on-premises appliance, from 1 to 4294967295. The role requires a distinct
+          ASN for each on-premises appliance, different from the workload ASN and all cloud
+          appliance ASNs.
+      evpn_bgp_ip:
+        type: str
+        required: true
+        description: >-
+          IPv4 address of the on-premises appliance, without a prefix. Used as its VTEP address
+          and BGP router ID. It must differ from the cloud appliances' BGP addresses
+          and from the other on-premises appliance's VTEP address in a multihomed pair.
+      evpn_bgp_max_prefix:
+        type: int
+        default: 1000
+        description: Maximum number of prefixes accepted per EVPN peer, from 1 to 4294967295.
+      evpn_bgp_workload_asn:
+        type: int
+        required: true
+        description: >-
+          Shared BGP ASN of the workload peers, from 1 to 4294967295 and distinct from
+          the appliance ASNs.
       evpn_stretches:
         type: list
         elements: dict
         required: true
         description: >-
-          VLAN stretches extended between on-prem and cloud; the same list must
-          be configured consistently across the fabric roles. vlan, name, subnet
-          and onprem_gateway are used to build the per-stretch VXLAN interfaces
-          and bridges.
+          VLAN stretches between on-premises and workload networks. The same list must
+          be configured consistently across the fabric roles.
         options:
-          vlan:
-            type: int
-            required: true
-            description: VLAN ID; the VNI is always 10000 + vlan. Used to build the per-stretch VXLAN interface and bridge.
           name:
             type: str
             required: true
-            description: Human-readable stretch name. Used to name the per-stretch resources.
-          subnet:
-            type: str
-            required: true
-            description: Canonical IPv4 subnet for this stretch. Used as the per-stretch bridge subnet.
+            description: Unique, nonempty stretch name.
           onprem_gateway:
             type: str
             required: true
-            description: Gateway IP on the on-prem bridge SVI for this stretch. Assigned as the SVI gateway on the per-stretch bridge.
+            description: >-
+              Gateway IP on the on-premises bridge SVI for this stretch.
+              Specify an available IPv4 host address in the stretch subnet, without a prefix.
+              The network and broadcast addresses cannot be used.
+          subnet:
+            type: str
+            required: true
+            description: Unique canonical IPv4 network CIDR with a prefix length of 30 or less.
+          vlan:
+            type: int
+            required: true
+            description: Unique VLAN ID from 2 to 4094. The VNI is 10000 plus the VLAN ID.
+      evpn_transport_mtu_mode:
+        type: str
+        choices: [safe, unsafe]
+        description: Intended underlay MTU regime; implementation remains pending.
+      evpn_transport_type:
+        type: str
+        required: true
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Transport type between the on-premises network and the cloud.
       evpn_trunk_interface:
         type: str
         required: true
+        description: Name of the tagged VLAN trunk interface connected to the on-premises network.
+      evpn_wireguard_port:
+        type: int
         description: >-
-          Name of the tagged VLAN trunk interface to attach. The role enslaves it
-          to the trunk bridge and builds a per-stretch VLAN sub-interface on it.
-      evpn_bgp_asn:
-        type: int
-        required: true
-        description: BGP ASN of the on-prem appliance and its AWS customer gateway.
-      evpn_bgp_workload_asn:
-        type: int
-        required: true
-        description: Shared BGP ASN of the workload-side VTEPs.
-      evpn_bgp_max_prefix:
-        type: int
-        default: 1000
-        description: Defensive maximum-prefix limit applied to EVPN neighbors.
+          Required for WireGuard. UDP listen port on the cloud appliance, from 1 to 65535.
+      evpn_wireguard_tunnel_ip:
+        type: str
+        description: >-
+          Required for WireGuard. IPv4 address of the appliance's tunnel interface, including
+          its prefix. BGP peering uses the tunnel addresses, which must be distinct and in the
+          same subnet. The on-premises tunnel address must equal evpn_bgp_ip.
   validate:
-    short_description: Validate the on-prem appliance inputs without changing the host.
-    description:
-      - >-
-        Checks the same input contract as main, followed by the role's semantic
-        assertions. Requires this role's inputs, but not a complete fabric inventory.
+    short_description: Validate the inventory against the role's requirements locally.
     options: *role_options
   preflight:
-    short_description: Check the multihoming uplinks without changing the host.
-    description:
-      - Requires the same complete argument specification as main, but does not run the semantic input assertions in validate.
-      - For a multihoming pair, selects the reserved IPsec interfaces or discovers the routed uplinks to all relays, distinct from the access port.
-      - Called before deployment by playbooks/preflight.yml and again by main before changing the appliance.
+    short_description: >-
+      Verifies the requested configuration and its prerequisites against the current state of
+      the appliances.
     options: *role_options
   health_check:
-    short_description: Check the running appliance without deploying or changing its configuration.
+    short_description: Checks the on-premises appliance's health.
     description:
-      - Checks FRR, remote VTEPs per VNI, Ethernet Segment readiness for a multihomed pair, and transport health.
-      - For IPsec, requires both Child SAs and both AWS underlay BGP peers; optionally checks AWS VPN telemetry on the controller.
-      - For other transports, checks the relay BGP session and WireGuard when selected.
-      - For WireGuard and IPsec, records loss and average RTT to every workload VTEP; total loss or no peers fails.
-      - Requires the same complete role inputs as main, even where the checks consume only a subset.
+      - Checks that the FRR container is running and BGP sessions with the cloud appliances are
+        established.
+      - For a multihomed pair, checks that the local Ethernet Segment is operational.
+      - With WireGuard, checks that a handshake has occurred.
+      - With AWS VPN, checks that both tunnels and their AWS BGP sessions are up.
+      - With WireGuard or AWS VPN, records packet loss and average RTT to each workload VTEP as
+        evpn_health_check_baseline.
     options:
       <<: *role_options
       evpn_aws_vpn_health_check:
         type: bool
-        description: Check AWS VgwTelemetry on the controller; defaults to true for aws_vpn, false for other transports. Disable only in emulation.
+        description: >-
+          Check AWS tunnel telemetry from the controller. Defaults to true for AWS VPN and false
+          for other transports.
       evpn_health_check_workload:
         type: bool
         default: false
-        description: Run the workload-object-dependent checks (per-VNI remote VTEPs).
+        description: Check workload VTEPs in each stretch.
   validate_cloud_infra:
-    short_description: Validate relay inventory inputs consumed by the on-prem appliance
-    description:
-      - Validate supplies the relay's existing input variables explicitly from inventory.
-      - Checks only the relay BGP inputs and, for WireGuard, its tunnel and endpoint addresses; no target connection is needed.
+    short_description: Validation of BGP settings for one cloud appliance.
     options:
-      evpn_bgp_ip:
-        type: str
-        required: true
-        description: Relay BGP IPv4 address without a prefix.
       evpn_bgp_asn:
         type: int
         required: true
-        description: Relay BGP ASN.
-  validate_cloud_infra_wireguard:
-    short_description: Validate relay WireGuard inventory inputs consumed by the on-prem appliance
-    description:
-      - Invoked by validate_cloud_infra for WireGuard without requiring the relay's full configuration.
-    options:
-      evpn_wireguard_tunnel_ip:
+        description: Cloud appliance BGP ASN, from 1 to 4294967295.
+      evpn_bgp_ip:
         type: str
         required: true
-        description: Relay WireGuard interface IPv4 address including its prefix.
+        description: Cloud appliance BGP IPv4 address without a prefix.
+  validate_cloud_infra_wireguard:
+    short_description: Validation of WireGuard addresses for one cloud appliance.
+    options:
       evpn_wireguard_endpoint_ip:
         type: str
         required: true
-        description: Relay outer WireGuard endpoint IPv4 address.
+        description: Cloud appliance outer WireGuard endpoint IPv4 address without a prefix.
+      evpn_wireguard_tunnel_ip:
+        type: str
+        required: true
+        description: Cloud appliance WireGuard interface IPv4 address including its prefix.

@@ -1,75 +1,58 @@
 # evpn_cloud_infra
 
-Configures the cloud-side EVPN relay: terminates WireGuard from the
-  on-prem appliance (with `aws_vpn`, the AWS VPN ends at the TGW instead) and
-configures FRR as a route relay (not a VTEP) between the on-prem appliance
-and the workload-side VTEPs, preserving VTEP IPs end-to-end via
-`attribute-unchanged next-hop`.
+Configures the cloud EVPN Gateway Appliance to relay BGP EVPN routes between
+the on-premises appliances and workload peers. Workload peers are the OpenShift
+nodes in the cloud that participate in BGP EVPN for the stretched networks. The
+cloud appliances preserve the original EVPN next hops and do not act as VXLAN
+tunnel endpoints (VTEPs).
 
-For `evpn_transport_type: aws_vpn`, AWS terminates the VPN: the relay peers only in `l2vpn evpn` with each
-`onprem` host's `evpn_bgp_ip`, and VXLAN goes directly between VTEPs through the TGW.
+## Requirements and inputs
 
-This role also owns `tasks/wireguard_keys.yml`, shared with
-`evpn_onprem_appliance` via `include_role` (not a hardcoded path — see that
-role's comment for why).
+This role targets cloud appliances in the `cloud_infra` inventory group. Up to
+two cloud appliances can be specified for high availability except when using
+the WireGuard transport. See the [role argument spec](meta/argument_specs.yml)
+for inputs and defaults.
 
-See [`meta/argument_specs.yml`](meta/argument_specs.yml) for the full input
-schema (`evpn_transport_type`, `evpn_bgp_asn`, `evpn_bgp_workload_asn`, `evpn_stretches`).
+In addition to the `cloud_infra` inventory group, this role uses:
 
-## Workload-side peering
+- The `onprem` inventory group (required) for each on-premises peer's
+  `evpn_bgp_ip` and `evpn_bgp_asn`.
+- The `cloud_workload` inventory group for workload peers and their `evpn_bgp_ip`
+  values. If the group is empty, the controller discovers peers from running
+  frr-k8s pods using its kubeconfig, `evpn_bgp_workload_namespace`, and the
+  `evpn_bgp_workload_label` selector.
 
-The relay peers with every host in the `cloud_workload` inventory group,
-reading `evpn_bgp_ip` from each host's vars and shared `evpn_bgp_workload_asn` from the role
-input. Record the peers manually in the inventory, or leave the group empty
-and let the role discover them: `evpn_bgp_workload_namespace` and
-`evpn_bgp_workload_label` must then be set, and the role reads running frr-k8s
-pods on the Ansible controller into `cloud_workload`.
+## Entry points
 
-With two relays, each relay peers with its workload peers over multihop BFD,
-sourcing the sessions from `evpn_bgp_ip` via the routed underlay. Configure BFD
-on each workload peer too, and allow UDP port 4784 between the relay and
-workload peers.
+| Entry point | Used by playbooks |
+| --- | --- |
+| [`main`](#main) | `deploy` |
+| [`validate`](#validate) | `validate_inventory`, `preflight`, `deploy`, `health_check` |
+| [`health_check`](#health_check) | `health_check`, `deploy` |
+| [`teardown`](#teardown) | `teardown` |
 
-## Health checks
+### `main`
 
-Use `tasks_from: health_check` to check an already configured relay without
-running deployment tasks. It checks the FRR container, BGP sessions and
-received EVPN prefixes from the appliance and — when
-`evpn_health_check_workload` is true (default false) — every workload peer,
-absence of VXLAN interfaces, and WireGuard handshake presence when selected.
+Configures FRR for eBGP peering with on-premises appliances and workload peers,
+relaying EVPN routes with their next hops unchanged.
 
-Health checks share the complete `main` argument spec: supply the normal relay
-deployment inputs, including `evpn_bgp_ip`, `evpn_transport_type`, `evpn_bgp_asn`,
-`evpn_bgp_workload_asn`, and `evpn_stretches`,
-even where the checks consume only a subset. Workload peer `evpn_bgp_ip` values
-come from `cloud_workload`; if that group is empty, the same controller-side
-frr-k8s discovery described above runs. See the `health_check` entry in
-[`meta/argument_specs.yml`](meta/argument_specs.yml).
+With `wireguard`, the cloud appliance also terminates the WireGuard tunnel
+and forwards VXLAN traffic between the tunnel and the workload network.
 
-The public `network.evpn_gateway.health_check` playbook runs these checks
-against `cloud_infra` and the appliance checks against `onprem`.
+With two cloud appliances, the role configures FRR on each cloud appliance
+to use multihop Bidirectional Forwarding Detection (BFD) for its BGP sessions
+with workload peers.
 
-## Requirements
+### `validate`
 
-- Set `evpn_bgp_ip` to the relay's private IPv4 address without a prefix.
-- Each appliance's `evpn_bgp_ip` must be an IPv4 address without a prefix. The three BGP ASNs must be
-  distinct and in 1-4294967295.
-- `evpn_bgp_max_prefix` must be in 1-4294967295 (default `1000`).
-- For WireGuard, set a distinct IPv4 `evpn_wireguard_tunnel_ip` including its interface prefix
-  and `evpn_wireguard_port` in 1-65535. Appliance-facing BGP uses that tunnel address;
-  workload-facing BGP uses `evpn_bgp_ip`. Supply each stretch's IPv4 network CIDR
-  in `evpn_stretches[].subnet`, matching the on-prem/workload stretch list. Per-stretch VLANs, names
-  and gateways are not required by this role.
+Validates the inventory against the role's requirements locally.
 
-- The relay reads the BGP peer address and ASN from each host in
-  `onprem` and enables BFD for multihoming. Include peer metadata in inventory
-  even when only deploying the relay; workload discovery is not needed for input validation.
+### `health_check`
 
-## Known limitations (tracked, not fixed by this role)
+Checks the cloud appliance's health, including whether the FRR container is
+running and BGP sessions with on-premises peers are established and
+healthy. With `wireguard`, also checks that a handshake has occurred.
 
-- The relay re-advertises every EVPN route from each peer with no
-  route-map/prefix-list/route-target filtering beyond a defensive
-  `maximum-prefix`; see `templates/frr-infra-relay.conf.j2`.
-- WireGuard key generation/loading (`tasks/wireguard_keys.yml`) only runs
-  for `evpn_transport_type: wireguard`; every task touching key material sets
-  `no_log: true`.
+### `teardown`
+
+Removes the configuration applied on the appliances by this role.

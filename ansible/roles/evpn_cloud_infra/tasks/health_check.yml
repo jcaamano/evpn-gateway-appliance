@@ -4,11 +4,11 @@
 - name: Resolve relay on-prem peers
   ansible.builtin.include_tasks: onprem_peers.yml
 
-# Resolve the workload peers when none are known yet (deploy flow or static
-# inventory); once one host has discovered them, the rest skip.
 - name: Discover OCP frr-k8s workload peers
   ansible.builtin.include_tasks: discover_peers.yml
-  when: groups['cloud_workload'] | default([]) | length == 0
+  when:
+    - evpn_health_check_workload | default(false) | bool
+    - groups['cloud_workload'] | default([]) | length == 0
 
 - name: "HEALTH: FRR container is running"
   ansible.builtin.command: podman ps --format '{{ '{{' }}.Names{{ '}}' }}' --filter name=^frr$

@@ -1,27 +1,28 @@
 ---
 argument_specs:
   main:
-    short_description: Read-only transport checks that block provisioning and deployment.
-    description:
-      - Run by provision_aws.yml before it creates anything, and by playbooks/preflight.yml after importing validate_inventory.yml.
-      - This controller-compatible role does not require the appliance deployment inputs.
+    short_description: >-
+      Verifies the requested configuration and shared prerequisites for both on-premises and
+      cloud appliances.
     options:
-      # Provisioning runs this on localhost, where per-appliance addresses (host_vars) are undefined.
-      evpn_transport_type:
-        type: str
-        required: true
-        choices: [wireguard, aws_vpn, direct-connect]
-        description: >-
-          Transport type. The read-only preflight does not check Direct Connect yet.
-          Common post-deploy health checks still run.
       evpn_preflight_accept_internet_mode_limits:
         type: bool
         default: false
-        description: Accept the internet-mode transports' limits, which the preflight lists; required for wireguard and aws_vpn.
+        description: >-
+          For internet transports, acknowledge the workload MTU limit and that latency and loss
+          depend on the internet path. Must be true.
       evpn_preflight_workload_mtu:
         type: int
         default: 0
         description: >-
-          The workload (CUDN and on-premises VLAN) IP MTU, which the transport preflight requires to fit the transport's
-          budget (vars/main.yml). 0, the default, reads the largest of the stretches' CUDN mtu (else the cluster's
-          clusterNetworkMTU) on the controller, and fails if the cluster cannot be read.
+          Largest workload IP MTU in bytes across the OpenShift CUDNs and on-premises VLANs.
+          Use 576 to 1370 for WireGuard or 576 to 1388 for AWS VPN. With 0, the controller
+          reads the largest stretch MTU from OpenShift, matching CUDNs by VNI (10000 plus the
+          VLAN ID). A stretch without a matching CUDN or an explicit MTU uses the cluster's
+          clusterNetworkMTU. With no stretches, discovery uses the cluster MTU. Discovery
+          fails if the controller cannot read the cluster settings.
+      evpn_transport_type:
+        type: str
+        required: true
+        choices: [wireguard, aws_vpn, direct-connect]
+        description: Transport type between the on-premises network and the cloud.

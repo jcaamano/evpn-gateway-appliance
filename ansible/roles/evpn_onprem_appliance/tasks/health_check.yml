@@ -1,14 +1,5 @@
 ---
 # Read-only checks for an already configured appliance; no deployment tasks are run.
-# With no relay in the play, discover the peers here as the relay health checks would.
-- name: Discover OCP frr-k8s workload peers
-  ansible.builtin.include_role:
-    name: evpn_cloud_infra
-    tasks_from: discover_peers
-  when:
-    - ansible_play_hosts_all | intersect(groups['cloud_infra'] | default([])) | length == 0
-    - groups['cloud_workload'] | default([]) | length == 0
-
 - name: "HEALTH: FRR container is running"
   ansible.builtin.command: podman ps --format '{{ '{{' }}.Names{{ '}}' }}' --filter name=^frr$
   register: _evpn_onprem_appliance_health_frr_ps
@@ -38,7 +29,7 @@
   failed_when: "'latest handshake' not in _evpn_onprem_appliance_health_wg_show.stdout"
   when: evpn_transport_type == 'wireguard'
 
-- name: "HEALTH [onprem]: BGP session to infra is Established"
+- name: "HEALTH [onprem]: IPv4 unicast BGP session to infra is Established"
   ansible.builtin.shell: >
     set -o pipefail;
     podman exec frr vtysh -c "show bgp summary json" |
@@ -54,6 +45,23 @@
 - name: Check on-prem IPsec health
   ansible.builtin.include_tasks: health_check_ipsec.yml
   when: evpn_transport_type == 'aws_vpn'
+
+- name: "HEALTH [onprem]: Read the BGP EVPN summary"
+  ansible.builtin.command: podman exec frr vtysh -c "show bgp l2vpn evpn summary json"
+  register: _evpn_onprem_appliance_health_evpn_summary
+  changed_when: false
+
+- name: "HEALTH [onprem]: BGP EVPN session to each cloud appliance is Established"
+  vars:
+    _evpn_onprem_appliance_health_evpn_peers: >-
+      {{ (_evpn_onprem_appliance_health_evpn_summary.stdout | from_json).get('peers', {}) }}
+  ansible.builtin.assert:
+    that:
+      - _evpn_onprem_appliance_health_evpn_peers.get(item.evpn_bgp_ip_resolved, {}).get('state') == 'Established'
+    fail_msg: "BGP EVPN session to cloud appliance {{ item.evpn_bgp_ip_resolved }} is not established."
+  loop: "{{ _evpn_onprem_appliance_relays }}"
+  loop_control:
+    label: "{{ item.evpn_bgp_ip_resolved }}"
 
 - name: "HEALTH [onprem]: remote VTEP present per VNI"
   ansible.builtin.shell: >
