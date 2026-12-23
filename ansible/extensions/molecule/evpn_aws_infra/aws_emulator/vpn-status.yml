@@ -1,0 +1,13 @@
+---
+# Child playbook for the status case: the emulator reports DOWN telemetry for
+# every tunnel (no real tunnel negotiates), so the entry point must fail after
+# its bounded polls and report the unhealthy states.
+- name: Check AWS VPN tunnel status
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Wait for every appliance's two AWS VPN tunnels to be UP
+      ansible.builtin.include_role:
+        name: evpn_aws_infra
+        tasks_from: vpn_status

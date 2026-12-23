@@ -1,0 +1,201 @@
+---
+# Seed the AWS Emulator lifecycle cases. The runner (test/e2e/run_aws_emulator.sh)
+# owns the emulator container; this phase seeds emulator-side state (key pair and
+# the FIS failure-injection role and template). Converge re-checks the emulator
+# and re-derives its local inputs, so each phase stands on its own.
+- name: Seed the AWS Emulator lifecycle scenario
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _ega_emulator_port: 9593
+    _ega_emulator_url: "https://127.0.0.1:{{ _ega_emulator_port }}"
+    _ega_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    _ega_emulator_dir: "{{ _ega_home }}/.aws/emulator/{{ _ega_emulator_port }}"
+    _ega_region: us-west-2
+    _ega_fis_role: ega-molecule-fis
+    # The emulator serves every request as this account (public-safe: ok — fixed emulator identity).
+    _ega_emulator_account: "000000000000"  # public-safe: ok
+    _ega_fis_description: Fail CreateVpnConnection for the ega role
+  environment:
+    AWS_ENDPOINT_URL: "{{ _ega_emulator_url }}"
+    AWS_SHARED_CREDENTIALS_FILE: "{{ _ega_emulator_dir }}/emulator_credentials"
+    AWS_CONFIG_FILE: "{{ _ega_emulator_dir }}/config"
+    AWS_CA_BUNDLE: "{{ _ega_emulator_dir }}/ca.pem"
+    AWS_EC2_METADATA_DISABLED: "true"
+    AWS_REGION: "{{ _ega_region }}"
+    AWS_DEFAULT_REGION: "{{ _ega_region }}"
+    AWS_PAGER: ""
+    # A controller credential context (a login profile, an exported AWS_PROFILE)
+    # must not reach the tasks: the emulator config's default profile is the only
+    # valid identity for this run.
+    AWS_PROFILE: default
+  tasks:
+    - name: Check the emulator health endpoint
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sf
+          - --cacert
+          - "{{ _ega_emulator_dir }}/ca.pem"
+          - "{{ _ega_emulator_url }}/__admin/health"
+      changed_when: false
+      register: _ega_health
+      failed_when: false
+
+    - name: Require the emulator when the lane is explicitly requested
+      ansible.builtin.fail:
+        msg: >-
+          No healthy AWS Emulator on {{ _ega_emulator_url }}. Start one with
+          test/e2e/run_aws_emulator.sh, which builds and owns the container.
+      when:
+        - lookup('ansible.builtin.env', 'EGA_AWS_EMULATOR_REQUIRED') | length > 0
+        - _ega_health.rc != 0
+
+    - name: Stop here when no emulator serves and none was required
+      ansible.builtin.meta: end_host
+      when: _ega_health.rc != 0
+
+    - name: Require the emulator account identity
+      ansible.builtin.command:
+        argv: [aws, sts, get-caller-identity, --query, Account, --output, text]
+      changed_when: false
+      register: _ega_account
+      failed_when: _ega_account.stdout | trim != _ega_emulator_account
+
+    - name: Seed the EC2 key pair
+      ansible.builtin.command:
+        argv: [aws, ec2, create-key-pair, --key-name, ega-molecule-key, --query, KeyMaterial, --output, text]
+      # A key pair exists until the emulator restarts, and create-key-pair refuses to
+      # recreate one that exists, so accept both outcomes and verify separately.
+      changed_when: _ega_keypair.rc == 0
+      failed_when: false
+      no_log: true
+      register: _ega_keypair
+
+    - name: Require the key pair to exist
+      ansible.builtin.command:
+        argv: [aws, ec2, describe-key-pairs, --key-names, ega-molecule-key, --query, "KeyPairs[0].KeyName", --output, text]
+      changed_when: false
+      register: _ega_keypair_check
+
+    - name: Assert the key pair exists
+      ansible.builtin.assert:
+        that: _ega_keypair_check.stdout | trim == 'ega-molecule-key'
+
+    - name: List existing failure-injection roles
+      ansible.builtin.command:
+        argv: [aws, iam, list-roles, --query, "Roles[?RoleName=='{{ _ega_fis_role }}'].RoleName", --output, text]
+      changed_when: false
+      register: _ega_roles
+
+    - name: Create the FIS failure-injection role
+      # The role signs the failing provisioning run; its inline policies let it call
+      # EC2 and let a FIS experiment inject an error into its calls.
+      vars:
+        _ega_trust_policy:
+          Version: "2012-10-17"
+          Statement:
+            - {Effect: Allow, Principal: {Service: fis.amazonaws.com}, Action: "sts:AssumeRole"}
+            - Effect: Allow
+              Principal: {AWS: "arn:aws:iam::{{ _ega_emulator_account }}:user/emulator"}
+              Action: "sts:AssumeRole"
+      ansible.builtin.command:
+        argv:
+          - aws
+          - iam
+          - create-role
+          - --role-name
+          - "{{ _ega_fis_role }}"
+          - --assume-role-policy-document
+          - "{{ _ega_trust_policy | to_json }}"
+      when: _ega_roles.stdout | trim != _ega_fis_role
+      changed_when: true
+
+    - name: Let the role call EC2 and inject API errors
+      ansible.builtin.command:
+        argv:
+          - aws
+          - iam
+          - put-role-policy
+          - --role-name
+          - "{{ _ega_fis_role }}"
+          - --policy-name
+          - "{{ item.name }}"
+          - --policy-document
+          - "{{ item.document | to_json }}"
+      loop:
+        - name: ega-ec2
+          document:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: "ec2:*", Resource: "*"}
+        - name: ega-fis-inject
+          document:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:InjectApiError
+                Resource: "*"
+                Condition:
+                  StringEquals: {"ec2:FisActionId": "aws:fis:inject-api-internal-error"}
+      changed_when: false
+
+    - name: List existing failure-injection templates
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - list-experiment-templates
+          - --query
+          - "experimentTemplates[?description=='{{ _ega_fis_description }}'].id"
+          - --output
+          - text
+      changed_when: false
+      register: _ega_templates
+
+    - name: Create the failure-injection experiment template
+      vars:
+        _ega_template:
+          clientToken: ega-molecule-template-1
+          description: "{{ _ega_fis_description }}"
+          roleArn: "arn:aws:iam::{{ _ega_emulator_account }}:role/{{ _ega_fis_role }}"
+          actions:
+            fail-vpn-create:
+              actionId: aws:fis:inject-api-internal-error
+              parameters: {service: ec2, operations: CreateVpnConnection, percentage: "100", duration: PT5M}
+              targets: {Roles: ega-role-target}
+          targets:
+            ega-role-target:
+              resourceType: aws:iam:role
+              selectionMode: ALL
+              resourceArns: ["arn:aws:iam::{{ _ega_emulator_account }}:role/{{ _ega_fis_role }}"]
+          stopConditions:
+            - {source: none}
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - create-experiment-template
+          - --cli-input-json
+          - "{{ _ega_template | to_json }}"
+      when: _ega_templates.stdout | trim | length == 0
+      changed_when: true
+      register: _ega_template
+
+    - name: Require the failure-injection template to exist
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - list-experiment-templates
+          - --query
+          - "experimentTemplates[?description=='{{ _ega_fis_description }}'].id"
+          - --output
+          - text
+      changed_when: false
+      register: _ega_template_check
+
+    - name: Assert exactly one failure-injection template exists
+      ansible.builtin.assert:
+        that: _ega_template_check.stdout.split() | length == 1

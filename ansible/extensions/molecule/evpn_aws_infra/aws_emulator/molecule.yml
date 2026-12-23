@@ -1,0 +1,38 @@
+---
+# Controller-only AWS lifecycle scenario against a local AWS Emulator
+# (plans/context/evpn-aws/aws-emulator-provisioning-spec.md). Run it through
+# test/e2e/run_aws_emulator.sh, which owns the emulator container; running it
+# directly without one no-ops unless EGA_AWS_EMULATOR_REQUIRED is set.
+#
+# No appliance container, no cloud credentials, no Podman socket. The appliance
+# SSH readiness waits are the only skipped tasks (tag ssh_wait); every AWS call
+# and validation runs.
+driver:
+  name: default
+  options:
+    managed: false
+platforms: []
+ansible:
+  env:
+    # The scenario playbooks use amazon.aws modules directly, and the ansible-compat
+    # runtime may export an unset ANSIBLE_COLLECTIONS_PATH as the literal "None",
+    # which hides the installed collections from the phase playbooks.
+    ANSIBLE_COLLECTIONS_PATH: "${ANSIBLE_COLLECTIONS_PATH:-${HOME}/.ansible/collections:/usr/share/ansible/collections}"
+    # A controller credential context (a login profile, an exported AWS_PROFILE)
+    # must not reach the phase playbooks: the emulator config's default profile,
+    # pointing at this run's endpoint and credentials, is the only valid identity.
+    AWS_PROFILE: default
+provisioner:
+  playbooks:
+    prepare: prepare.yml
+    converge: converge.yml
+    verify: verify.yml
+    cleanup: cleanup.yml
+scenario:
+  test_sequence:
+    - dependency
+    - syntax
+    - prepare
+    - converge
+    - verify
+    - cleanup

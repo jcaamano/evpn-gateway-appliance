@@ -1,0 +1,35 @@
+---
+# Child playbook for the handoff case. Runs evpn_aws_infra's vpn_handoff entry
+# point against provisioned VPNs and asserts the handoff structure — printing
+# only a secret-free marker line for the scenario to require.
+- name: Check the AWS VPN handoff
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Read the VPN handoff
+      ansible.builtin.include_role:
+        name: evpn_aws_infra
+        tasks_from: vpn_handoff
+
+    - name: Require the handoff to match the inventory
+      vars:
+        _ega_handoff: "{{ hostvars['localhost']['evpn_aws_infra_vpn'] }}"
+        _ega_a_cidrs: ['169.254.20.0/30', '169.254.20.4/30']
+        _ega_b_cidrs: ['169.254.21.0/30', '169.254.21.4/30']
+        _ega_a: "{{ _ega_handoff['52.95.100.10'] }}"  # public-safe: ok
+        _ega_b: "{{ _ega_handoff['52.95.100.11'] }}"  # public-safe: ok
+      ansible.builtin.assert:
+        that:
+          - _ega_handoff.keys() | sort == ['52.95.100.10', '52.95.100.11'] # public-safe: ok
+          - _ega_handoff.values() | map(attribute='aws_bgp_asn') | unique | list == [64512]
+          - _ega_a.tunnels | map(attribute='inside_cidr') | sort == _ega_a_cidrs
+          - _ega_a.tunnels | map(attribute='outside_ip') | select('match', '^[0-9.]+$') | list | length == 2
+          - _ega_a.tunnels | map(attribute='secret_preshared_key') | select('string') | list | length == 2
+          - _ega_b.tunnels | map(attribute='inside_cidr') | sort == _ega_b_cidrs
+          - _ega_b.customer_gateway_ip == '52.95.100.11'  # public-safe: ok
+        quiet: true
+
+    - name: Report the handoff marker
+      ansible.builtin.debug:
+        msg: EGA-HANDOFF-OK

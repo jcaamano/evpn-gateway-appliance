@@ -55,6 +55,14 @@ argument_specs:
         type: str
         choices: [safe, unsafe]
         description: Intended underlay MTU regime; implementation remains pending.
+      evpn_aws_vpn_status_retries:
+        type: int
+        default: 30
+        description: Poll attempts for the vpn_status entry point's tunnel-UP wait. Lower it only in test lanes where DOWN is the expected outcome.
+      evpn_aws_vpn_status_delay:
+        type: int
+        default: 10
+        description: Seconds between the vpn_status entry point's tunnel-UP polls.
   validate:
     short_description: Validate AWS provisioning inputs without changing hosts or AWS
     description:

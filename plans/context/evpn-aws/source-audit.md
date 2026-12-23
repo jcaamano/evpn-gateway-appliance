@@ -121,7 +121,7 @@ selection, not a digest.
 | [x] | **On-prem trunk dropped filtered VLANs** | Releng / Networking | `physical.yml` enabled `vlan_filtering` on `trunk-br` without per-port VLAN membership, so a real tagged customer trunk was dropped at ingress — a silent data-plane blackhole with BGP still Established. Fixed (7499): the networking rework drops `physical.yml` and renders `trunk-br` via nmstate, with the trunk port's `trunk-tags` carrying every stretch VLAN; `trunk-br`'s own (self) VLAN membership, which nmstate/NM cannot express, is reconciled by an NM dispatcher. Exercised by the 7499 Molecule lane (`nm_networking`). |
 | [ ] | **Missing Collection Files** | Releng | `galaxy.yml` (7499 names `redhat.evpn_migration`; the name was [directed in review](kickoff-decisions.md#already-settled) as `network.evpn_gateway` on 2026-10-02), `meta/runtime.yml`, `.ansible-lint`, `.yamllint`, Makefile/CI entry point are completely missing from the prototype. The earlier #3 `f7797863` snapshot added them but failed its own checks; merged #7 adds them and passes `check-ansible` ([current checks](ci-source.md#where-things-stand)). The importer also hard-fails without `repository` in `galaxy.yml`, `requires_ansible` in `meta/runtime.yml` and a README in every role ([measured](ci-bootstrap-spec.md#measured-collection-build-and-import-behavior)). |
 | [x] | **Input validation coverage** | Releng / Source Owner | The prototype lacks argument specs; merged #7 `7b82f9f3` supplies them, but native core 2.21.4 still accepted negative VLAN/ASN values ([earlier proof](ci-bootstrap-spec.md#test-placement)). Fixed (7499): `evpn_onprem_appliance` and `evpn_cloud_infra` share each role's complete argument spec between `main` and `validate`. Both accept the global `wireguard`, `ipsec` and `direct-connect` transport selector, independently of which endpoint setup the role performs. Their own `tasks/validate.yml` adds VLAN/derived-VNI bounds and uniqueness, local subnet/gateway consistency, numeric ASN range/distinctness and consumed transport settings, including effective CIDR defaults. `deploy.yml` calls `validate` in read-only plays and aborts on any targeted host's failure; normal role execution runs the same assertions before mutation. Partial inventories need that role's inputs, not the full fabric. The controller-only `evpn_onprem_appliance/validation` and `evpn_cloud_infra/validation` scenarios exercise both entry points with guarded connections and no target provisioning; the separate `deploy/validation` scenario checks the real deploy playbook with one mixed valid/invalid case per preflight group and a shared IPsec configuration accepted by both preflights. Types, required values and choices stay in `meta/argument_specs.yml`. |
-| [ ] | **AWS role depends on the CLI and a community collection** | Source Owner / AAP content | 47 `aws` CLI calls through `command` in `evpn_aws_infra/tasks/main.yml`; `tasks/teardown.yml` now uses `amazon.aws`; #52's VPN tasks add CLI calls, including in teardown for every transport ([details below](#aws-role-and-certified-content)) |
+| [ ] | **AWS role depends on the CLI and a community collection** | Source Owner / AAP content | `evpn_aws_infra/tasks/main.yml` now runs resource lifecycle through `amazon.aws` modules; three CLI groups remain with measured reasons — VPC creation/attributes (the `ec2_vpc_net` module's `DescribeVpcs` `cidr-block` filter cannot run on the AWS Emulator build the lifecycle lane uses), the Site-to-Site VPN (`ec2_vpc_vpn.tunnel_options` cannot carry the pinned IKE/ESP profile), and TGW static routes (no module manages them); `tasks/teardown.yml` uses `amazon.aws`; #52's VPN tasks keep CLI calls, including in teardown for every transport ([details below](#aws-role-and-certified-content), [emulator evidence](aws-emulator-provisioning-spec.md#measured-evidence)) |
 | [ ] | **Provisioning reruns duplicate an earlier run's resources** | Source Owner (`evpn_aws_infra`) | Every provisioning run creates new VPCs, a TGW and instances, and only an IPsec project VPN blocks a rerun (`tasks/vpn_preflight.yml`), so a rerun after an earlier failure duplicates them and can reach the default five-VPC quota. Fix: before creating anything, refuse while a project-tagged VPC or live TGW exists, with teardown's filter, for every transport; it depends on the teardown row below |
 | [ ] | **Teardown misses pending instances and unattached internet gateways** | Source Owner (`evpn_aws_infra`) | `tasks/teardown.yml` lists only running and stopped instances, so a pending one survives and its subnet and VPC deletes fail until a rerun; it deletes internet gateways through `attachments[0]`, which fails on one a failed run created but never attached, before the VPC is deleted. Fix: include pending and stopping instances, and delete gateways by `internet_gateway_id` |
 | [ ] | **Lab DX uses a private VIF with a TGW-associated DX gateway** | Networking / Source Owner | `hack/terraform/vpn.tf:2,32` plans a partner-hosted *private* VIF on the DX gateway it associates with the TGW; that association needs a transit VIF, which the 2026-10-01 review adopted for 7501. The lab has no Site-to-Site VPN resources. |
@@ -130,16 +130,28 @@ selection, not a digest.
 
 ## AWS role and certified content
 
-`evpn_aws_infra/tasks/main.yml` makes 47 `aws` CLI calls through `command`, so idempotency is
-hand-built and the EE must supply the CLI. AAP's supported EE (internal `ee-supported-container`
-`1b04e3cf`) ships `boto3`/`botocore` for `amazon.aws` but no AWS CLI, so using modules avoids a
-custom EE. The prototype's `tasks/teardown.yml` used `community.aws` transit-gateway modules, which
-blocked a certified content class; the merged one uses `amazon.aws`.
+`evpn_aws_infra/tasks/main.yml` now runs the AMI, subnet, IGW, route-table,
+TGW, TGW-attachment, security-group and EC2 lifecycle through `amazon.aws`
+modules (measured against AWS Emulator in the
+[lifecycle lane](aws-emulator-provisioning-spec.md#aws-emulator-lifecycle-lane)),
+so idempotency and matching come from the modules and the EE needs no AWS CLI for
+those operations. Three groups stay on the CLI, each for a measured reason
+recorded in the [emulator evidence](aws-emulator-provisioning-spec.md#measured-evidence):
+VPC creation and attributes (the `ec2_vpc_net` module's resource matching filters
+`DescribeVpcs` by `cidr-block`, which the emulator rejects; on AWS the module
+works and can replace the CLI once that gap closes), the Site-to-Site VPN
+lifecycle (`amazon.aws.ec2_vpc_vpn`'s `tunnel_options` accepts only
+`PreSharedKey`/`TunnelInsideCidr`/`TunnelInsideIpv6Cidr` and cannot send the
+pinned IKE/ESP profile), and TGW static routes (no `amazon.aws` module manages
+TGW route tables). The prototype's `tasks/teardown.yml` used `community.aws`
+transit-gateway modules, which blocked a certified content class; the merged one
+uses `amazon.aws`, and scopes TGW-attachment discovery by the project's TGW IDs
+because `DescribeTransitGatewayVpcAttachments` rejects `tag:*` filters on the
+emulator — at least as correct on AWS, which refuses to delete a TGW while any
+attachment exists.
 
-Those modules now exist in
-[`amazon.aws`](https://github.com/ansible-collections/amazon.aws/tree/8d4a54671b/plugins/modules),
-as does `ec2_vpc_vpn` for Site-to-Site VPN. Direct Connect modules (`directconnect_*`) and
-`ec2_customer_gateway`, which a Site-to-Site VPN needs, exist only in `community.aws`, and neither
-collection has TGW route-table or VPC Route Server modules (checked September 29). Certified content
-therefore needs its own DX checks, leaves DX to the customer, and cannot drop the CLI for TGW
-routing.
+Direct Connect modules (`directconnect_*`) and `ec2_customer_gateway`, which a
+Site-to-Site VPN needs, exist only in `community.aws`, and neither collection
+has TGW route-table or VPC Route Server modules (checked September 29). Certified
+content therefore needs its own DX checks, leaves DX to the customer, and cannot
+drop the CLI for TGW routing.

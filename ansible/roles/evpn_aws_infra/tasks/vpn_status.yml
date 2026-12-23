@@ -24,8 +24,8 @@
         - >-
           _evpn_aws_infra_vpn_status.vpn_connections | map(attribute='vgw_telemetry') | flatten
           | selectattr('status', 'equalto', 'UP') | list | length == 2 * _evpn_aws_infra_vpn_appliances | length
-      retries: 30
-      delay: 10
+      retries: "{{ evpn_aws_vpn_status_retries | default(30) | int }}"
+      delay: "{{ evpn_aws_vpn_status_delay | default(10) | int }}"
       # The module also returns tunnel options and customer_gateway_configuration, which contain keys.
       no_log: true
   rescue:

@@ -1,0 +1,747 @@
+---
+# The AWS Emulator lifecycle cases (plans/context/evpn-aws/aws-emulator-provisioning-spec.md):
+#   1. WireGuard provisioning, readback, inventory artifact and teardown (twice, so
+#      the second is a no-op).
+#   2. AWS VPN provisioning, readback, reprovisioning refusal, handoff and status
+#      entry points, teardown.
+#   3. A FIS-injected CreateVpnConnection failure mid-run, then teardown with a
+#      minimal inventory that selects a non-VPN transport.
+#
+# The child playbooks run against a scratch copy of the collection, so the
+# generated inventory and role facts never touch the checkout. All AWS reads and
+# writes go to the local emulator; the only skipped tasks are the appliance SSH
+# readiness waits (tag ssh_wait).
+- name: AWS Emulator lifecycle cases
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _ega_emulator_port: 9593
+    _ega_emulator_url: "https://127.0.0.1:{{ _ega_emulator_port }}"
+    _ega_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    _ega_emulator_dir: "{{ _ega_home }}/.aws/emulator/{{ _ega_emulator_port }}"
+    _ega_region: us-west-2
+    _ega_fis_role: ega-molecule-fis
+    _ega_fis_description: Fail CreateVpnConnection for the ega role
+    _ega_collection: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ega-collection"
+    _ega_wg_project: ega-mol-wg
+    _ega_vpn_project: ega-mol-vpn
+    _ega_emulator_account: "000000000000"  # public-safe: ok
+  environment:
+    AWS_ENDPOINT_URL: "{{ _ega_emulator_url }}"
+    AWS_SHARED_CREDENTIALS_FILE: "{{ _ega_emulator_dir }}/emulator_credentials"
+    AWS_CONFIG_FILE: "{{ _ega_emulator_dir }}/config"
+    AWS_CA_BUNDLE: "{{ _ega_emulator_dir }}/ca.pem"
+    AWS_EC2_METADATA_DISABLED: "true"
+    AWS_REGION: "{{ _ega_region }}"
+    AWS_DEFAULT_REGION: "{{ _ega_region }}"
+    AWS_PAGER: ""
+    # A controller credential context (a login profile, an exported AWS_PROFILE)
+    # must not reach the tasks: the emulator config's default profile is the only
+    # valid identity for this run.
+    AWS_PROFILE: default
+    ANSIBLE_ROLES_PATH: "{{ _ega_collection }}/roles"
+    ANSIBLE_NOCOLOR: "1"
+  tasks:
+    - name: Check the emulator health endpoint
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sf
+          - --cacert
+          - "{{ _ega_emulator_dir }}/ca.pem"
+          - "{{ _ega_emulator_url }}/__admin/health"
+      changed_when: false
+      register: _ega_health
+      failed_when: false
+
+    - name: Require the emulator when the lane is explicitly requested
+      ansible.builtin.fail:
+        msg: No healthy AWS Emulator on {{ _ega_emulator_url }}; start one with test/e2e/run_aws_emulator.sh.
+      when:
+        - lookup('ansible.builtin.env', 'EGA_AWS_EMULATOR_REQUIRED') | length > 0
+        - _ega_health.rc != 0
+
+    - name: Stop here when no emulator serves and none was required
+      ansible.builtin.meta: end_host
+      when: _ega_health.rc != 0
+
+    - name: Discover an image the emulator serves
+      ansible.builtin.command:
+        argv:
+          - aws
+          - ec2
+          - describe-images
+          - --filters
+          - Name=architecture,Values=x86_64
+          - --query
+          - Images[?State==`available`].ImageId
+          - --output
+          - json
+      changed_when: false
+      register: _ega_images
+
+    - name: Require at least one served x86_64 image
+      ansible.builtin.assert:
+        that: _ega_images.stdout | from_json | length > 0
+        fail_msg: The emulator serves no available x86_64 image to launch.
+
+    - name: Record the served image
+      ansible.builtin.set_fact:
+        _ega_ami_id: "{{ (_ega_images.stdout | from_json)[0] }}"
+
+    - name: Copy the collection for scratch provisioning writes
+      ansible.builtin.command:
+        argv:
+          - cp
+          - -a
+          - "{{ playbook_dir }}/../../../../."
+          - "{{ _ega_collection }}"
+      changed_when: false
+
+    # ── Case 1: WireGuard lifecycle ─────────────────────────────────
+    - name: Provision with WireGuard
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-wireguard.yml"
+          - "{{ _ega_collection }}/playbooks/provision-aws.yml"
+          - --skip-tags
+          - ssh_wait
+          - -e
+          - "evpn_aws_ami={{ _ega_ami_id }}"
+      register: _ega_wg_provision
+      changed_when: false
+      failed_when: false
+
+    - name: Require WireGuard provisioning to succeed
+      ansible.builtin.assert:
+        that: _ega_wg_provision.rc == 0
+        fail_msg: >-
+          WireGuard provisioning failed (rc {{ _ega_wg_provision.rc }}):
+          {{ _ega_wg_provision.stderr_lines | default([]) | select('search', 'fatal') | list | last | default('see lane log') }}
+
+    - name: Read the WireGuard project's VPCs
+      amazon.aws.ec2_vpc_net_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_wg_project }}"
+      register: _ega_wg_vpcs
+
+    - name: Read the WireGuard project's instances
+      amazon.aws.ec2_instance_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_wg_project }}"
+          instance-state-name: [running]
+      register: _ega_wg_instances
+
+    - name: Read the WireGuard project's TGW
+      amazon.aws.ec2_transit_gateway_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_wg_project }}"
+      register: _ega_wg_tgw
+
+    - name: Require the provisioned VPCs
+      ansible.builtin.assert:
+        that:
+          - _ega_wg_vpcs.vpcs | selectattr('cidr_block', 'equalto', '10.100.0.0/16') | list | length == 1
+          - _ega_wg_vpcs.vpcs | selectattr('cidr_block', 'equalto', '10.200.0.0/16') | list | length == 1
+        fail_msg: Expected one infra VPC (10.100.0.0/16) and one workload VPC (10.200.0.0/16).
+
+    - name: Require the provisioned routers
+      ansible.builtin.assert:
+        that:
+          - _ega_wg_instances.instances | length == 2
+          - _ega_wg_instances.instances | selectattr('source_dest_check', 'equalto', false) | list | length == 2
+          - _ega_wg_instances.instances | map(attribute='public_ip_address') | select('defined') | list | length == 2
+          - _ega_wg_instances.instances | map(attribute='private_ip_address') | select('defined') | list | length == 2
+          - _ega_wg_instances.instances | map(attribute='key_name') | select('equalto', 'ega-molecule-key') | list | length == 2
+        fail_msg: The two routers are not running with public/private addresses, the test key and source/dest check disabled.
+
+    - name: Read the infra VPC's main route table
+      amazon.aws.ec2_vpc_route_table_info:
+        region: "{{ _ega_region }}"
+        filters:
+          vpc-id: "{{ _ega_wg_vpcs.vpcs | selectattr('cidr_block', 'equalto', '10.100.0.0/16') | map(attribute='id') | list }}"
+          "association.main": ["true"]
+      register: _ega_wg_infra_rt
+
+    - name: Read the workload VPC's main route table
+      amazon.aws.ec2_vpc_route_table_info:
+        region: "{{ _ega_region }}"
+        filters:
+          vpc-id: "{{ _ega_wg_vpcs.vpcs | selectattr('cidr_block', 'equalto', '10.200.0.0/16') | map(attribute='id') | list }}"
+          "association.main": ["true"]
+      register: _ega_wg_workload_rt
+
+    - name: Require the WireGuard route tables
+      vars:
+        _ega_infra_routes: "{{ _ega_wg_infra_rt.route_tables[0].routes }}"
+        _ega_workload_routes: "{{ _ega_wg_workload_rt.route_tables[0].routes }}"
+        _ega_infra_router: "{{ _ega_wg_instances.instances | selectattr('tags.Name', 'equalto', _ega_wg_project ~ '-infra-router') | first }}"
+        _ega_infra_eni: "{{ _ega_infra_router.network_interfaces | map(attribute='network_interface_id') | first }}"
+      ansible.builtin.assert:
+        that:
+          - _ega_wg_infra_rt.route_tables | length == 1
+          - _ega_wg_workload_rt.route_tables | length == 1
+          - (_ega_infra_routes | selectattr('destination_cidr_block', 'equalto', '0.0.0.0/0')
+             | map(attribute='gateway_id') | first) is match('^igw-')
+          - _ega_infra_routes | selectattr('destination_cidr_block', 'equalto', '10.200.0.0/16')
+             | map(attribute='transit_gateway_id') | select('string') | list | length == 1
+          - _ega_infra_routes | selectattr('destination_cidr_block', 'equalto', '10.44.44.1/32')
+             | map(attribute='network_interface_id') | first == _ega_infra_eni
+          - (_ega_workload_routes | selectattr('destination_cidr_block', 'equalto', '0.0.0.0/0')
+             | map(attribute='gateway_id') | first) is match('^igw-')
+          - _ega_workload_routes | selectattr('destination_cidr_block', 'equalto', '10.100.0.0/16')
+             | map(attribute='transit_gateway_id') | select('string') | list | length == 1
+          - _ega_workload_routes | selectattr('destination_cidr_block', 'equalto', '10.44.44.1/32')
+             | map(attribute='transit_gateway_id') | select('string') | list | length == 1
+        fail_msg: The VPC route tables do not carry the expected default, cross-VPC and on-premises routes.
+
+    - name: Search the TGW's default association route table
+      ansible.builtin.command:
+        argv:
+          - aws
+          - ec2
+          - search-transit-gateway-routes
+          - --region
+          - "{{ _ega_region }}"
+          - --transit-gateway-route-table-id
+          - "{{ _ega_wg_tgw.transit_gateways[0].options.association_default_route_table_id }}"
+          - --filters
+          - Name=state,Values=active
+          - --query
+          - Routes[].{Dest:DestinationCidrBlock,Type:Type,Att:TransitGatewayAttachments[0].TransitGatewayAttachmentId}
+          - --output
+          - json
+      changed_when: false
+      register: _ega_wg_tgw_routes
+
+    - name: Read the WireGuard project's TGW attachments
+      amazon.aws.ec2_transit_gateway_vpc_attachment_info:
+        region: "{{ _ega_region }}"
+        filters:
+          transit-gateway-id: "{{ _ega_wg_tgw.transit_gateways | map(attribute='transit_gateway_id') | list }}"
+      register: _ega_wg_attachments
+
+    - name: Require the TGW static route through the infra attachment
+      vars:
+        _ega_infra_attachment: >-
+          {{ _ega_wg_attachments.attachments
+             | selectattr('vpc_id', 'equalto', _ega_wg_vpcs.vpcs | selectattr('cidr_block', 'equalto', '10.100.0.0/16') | map(attribute='id') | first)
+             | map(attribute='transit_gateway_attachment_id') | first }}
+        _ega_static: "{{ _ega_wg_tgw_routes.stdout | from_json | selectattr('Type', 'equalto', 'static') | list }}"
+      ansible.builtin.assert:
+        that:
+          - _ega_wg_tgw.transit_gateways | length == 1
+          - _ega_wg_tgw.transit_gateways[0].options.association_default_route_table_id is match('^tgw-rtb-')
+          - _ega_static | length == 1
+          - _ega_static[0].Dest == '10.44.44.1/32'
+          - _ega_static[0].Att == _ega_infra_attachment
+          - (_ega_wg_tgw_routes.stdout | from_json | selectattr('Type', 'equalto', 'propagated') | list | length) == 2
+        fail_msg: The TGW default association route table does not carry the expected static and propagated routes.
+
+    - name: Read the WireGuard project's security groups
+      amazon.aws.ec2_security_group_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_wg_project }}"
+      register: _ega_wg_sgs
+
+    - name: Require the WireGuard security-group rules
+      vars:
+        _ega_infra_sg: "{{ _ega_wg_sgs.security_groups | selectattr('group_name', 'equalto', _ega_wg_project ~ '-infra-router') | first }}"
+        _ega_workload_sg: "{{ _ega_wg_sgs.security_groups | selectattr('group_name', 'equalto', _ega_wg_project ~ '-workload-router') | first }}"
+        _ega_infra_perms: "{{ _ega_infra_sg.ip_permissions }}"
+        _ega_workload_perms: "{{ _ega_workload_sg.ip_permissions }}"
+        _ega_fabric_cidrs: ["10.100.0.0/16", "10.200.0.0/16", "10.44.44.1/32"]
+      ansible.builtin.assert:
+        that:
+          - _ega_wg_sgs.security_groups | length == 2
+          - _ega_infra_perms | selectattr('ip_protocol', 'equalto', 'udp') | selectattr('from_port', 'equalto', 51820) | list | length == 1
+          - _ega_workload_perms | selectattr('ip_protocol', 'equalto', 'udp') | list | length == 0
+          - _ega_infra_perms | selectattr('ip_protocol', 'equalto', 'tcp') | selectattr('from_port', 'equalto', 22)
+            | map(attribute='ip_ranges') | flatten | map(attribute='cidr_ip') | list == ['198.51.100.7/32']
+          - _ega_infra_perms | selectattr('ip_protocol', 'equalto', '-1') | map(attribute='ip_ranges') | flatten
+            | map(attribute='cidr_ip') | select('in', _ega_fabric_cidrs) | list | length == 3
+          - _ega_workload_perms | selectattr('ip_protocol', 'equalto', '-1') | map(attribute='ip_ranges') | flatten
+            | map(attribute='cidr_ip') | select('in', _ega_fabric_cidrs) | list | length == 3
+        fail_msg: The security groups do not carry the expected admin, fabric and on-premises ingress.
+
+    - name: Parse the generated inventory
+      ansible.builtin.command:
+        argv:
+          - ansible-inventory
+          - -i
+          - "{{ _ega_collection }}/inventory/hosts.yml"
+          - --list
+      changed_when: false
+      register: _ega_wg_inventory
+
+    - name: Read the generated inventory file
+      ansible.builtin.slurp:
+        src: "{{ _ega_collection }}/inventory/hosts.yml"
+      register: _ega_wg_inventory_file
+
+    - name: Require the generated inventory to match the provisioned routers
+      vars:
+        _ega_parsed: "{{ _ega_wg_inventory.stdout | from_json }}"
+        _ega_infra: "{{ _ega_wg_instances.instances | selectattr('tags.Name', 'equalto', _ega_wg_project ~ '-infra-router') | first }}"
+        _ega_raw: "{{ _ega_wg_inventory_file.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - _ega_parsed._meta.hostvars['infra-router'].ansible_host == _ega_infra.public_ip_address
+          - _ega_parsed._meta.hostvars['infra-router'].evpn_bgp_ip == _ega_infra.private_ip_address
+          - _ega_parsed._meta.hostvars['infra-router'].evpn_wireguard_endpoint_ip == _ega_infra.public_ip_address
+          - _ega_parsed._meta.hostvars['infra-router'].ansible_user == 'ec2-user'
+          - _ega_parsed._meta.hostvars['appliance-a'].evpn_trunk_interface is defined
+          - _ega_raw is not search('(?i)preshared|secret')
+          - _ega_raw is not search('BEGIN.*PRIVATE KEY')
+        fail_msg: The generated inventory does not match the provisioned routers or carries secret material.
+
+    - name: Tear the WireGuard project down
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-wireguard.yml"
+          - "{{ _ega_collection }}/playbooks/teardown-aws.yml"
+      register: _ega_wg_teardown
+      changed_when: false
+      failed_when: false
+
+    - name: Require the first teardown to succeed
+      ansible.builtin.assert:
+        that: _ega_wg_teardown.rc == 0
+        fail_msg: >-
+          Teardown failed (rc {{ _ega_wg_teardown.rc }}):
+          {{ _ega_wg_teardown.stderr_lines | default([]) | select('search', 'fatal') | list | last | default('see lane log') }}
+
+    - name: Tear the WireGuard project down again
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-wireguard.yml"
+          - "{{ _ega_collection }}/playbooks/teardown-aws.yml"
+      register: _ega_wg_teardown2
+      changed_when: false
+      failed_when: false
+
+    - name: Require the second teardown to succeed
+      ansible.builtin.assert:
+        that: _ega_wg_teardown2.rc == 0
+        fail_msg: A second teardown on empty state must be a successful no-op.
+
+    - name: Assert the WireGuard project is empty
+      vars:
+        _ega_project: "{{ _ega_wg_project }}"
+      ansible.builtin.include_tasks: assert-empty.yml
+
+    # ── Case 2: AWS VPN lifecycle ───────────────────────────────────
+    - name: Provision with AWS VPN
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-ipsec.yml"
+          - "{{ _ega_collection }}/playbooks/provision-aws.yml"
+          - --skip-tags
+          - ssh_wait
+          - -e
+          - "evpn_aws_ami={{ _ega_ami_id }}"
+      register: _ega_vpn_provision
+      changed_when: false
+      failed_when: false
+
+    - name: Require AWS VPN provisioning to succeed
+      ansible.builtin.assert:
+        that: _ega_vpn_provision.rc == 0
+        fail_msg: >-
+          AWS VPN provisioning failed (rc {{ _ega_vpn_provision.rc }}):
+          {{ _ega_vpn_provision.stderr_lines | default([]) | select('search', 'fatal') | list | last | default('see lane log') }}
+
+    - name: Read the project's VPN connections
+      amazon.aws.ec2_vpc_vpn_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_vpn_project }}"
+          "tag:Name": "{{ _ega_vpn_project }}-vpn-*"
+          state: available
+      register: _ega_vpn_vpns
+      no_log: true
+
+    - name: Read the project's customer gateways
+      ansible.builtin.command:
+        argv:
+          - aws
+          - ec2
+          - describe-customer-gateways
+          - --region
+          - "{{ _ega_region }}"
+          - --filters
+          - Name=tag:Project,Values={{ _ega_vpn_project }}
+          - --query
+          - CustomerGateways
+          - --output
+          - json
+      changed_when: false
+      register: _ega_vpn_cgws
+
+    - name: Require the provisioned VPN connections
+      vars:
+        _ega_vpns: "{{ _ega_vpn_vpns.vpn_connections }}"
+        _ega_a: "{{ _ega_vpns | selectattr('tags.Name', 'equalto', _ega_vpn_project ~ '-vpn-52.95.100.10') | first }}" # public-safe: ok
+        _ega_b: "{{ _ega_vpns | selectattr('tags.Name', 'equalto', _ega_vpn_project ~ '-vpn-52.95.100.11') | first }}" # public-safe: ok
+        _ega_cgw_a: ['52.95.100.10']  # public-safe: ok
+        _ega_cgw_b: ['52.95.100.11']  # public-safe: ok
+      ansible.builtin.assert:
+        that:
+          - _ega_vpns | length == 2
+          - _ega_a.options.tunnel_options | map(attribute='tunnel_inside_cidr') | sort == ['169.254.20.0/30', '169.254.20.4/30']
+          - _ega_b.options.tunnel_options | map(attribute='tunnel_inside_cidr') | sort == ['169.254.21.0/30', '169.254.21.4/30']
+          - _ega_a.options.tunnel_options | map(attribute='outside_ip_address') | select('match', '^[0-9.]+$') | list | length == 2
+          - _ega_a.options.tunnel_options | map(attribute='pre_shared_key') | select('string') | list | length == 2
+          - _ega_a.options.tunnel_options | selectattr('ike_versions', 'defined') | list | length == 2
+          - >-
+            _ega_vpn_cgws.stdout | from_json | selectattr('BgpAsn', 'equalto', '65044')
+            | map(attribute='IpAddress') | list == _ega_cgw_a
+          - >-
+            _ega_vpn_cgws.stdout | from_json | selectattr('BgpAsn', 'equalto', '65045')
+            | map(attribute='IpAddress') | list == _ega_cgw_b
+          - _ega_a.vgw_telemetry | length == 2
+        fail_msg: The provisioned VPN connections do not match the requested tunnels, gateways or telemetry shape.
+
+    - name: Require the pinned non-secret tunnel options on one connection
+      vars:
+        _ega_tunnel: "{{ (_ega_vpn_vpns.vpn_connections | first).options.tunnel_options | first }}"
+        _ega_pinned:
+          ike_versions: [{"value": "ikev2"}]
+          phase1_encryption_algorithms: [{"value": "AES256-GCM-16"}]
+          phase1_integrity_algorithms: [{"value": "SHA2-256"}]
+          phase1_dh_group_numbers: [{"value": 14}]
+          phase2_encryption_algorithms: [{"value": "AES256-GCM-16"}]
+          phase2_integrity_algorithms: [{"value": "SHA2-256"}]
+          phase2_dh_group_numbers: [{"value": 14}]
+          phase1_lifetime_seconds: 28800
+          phase2_lifetime_seconds: 3600
+          rekey_margin_time_seconds: 270
+          rekey_fuzz_percentage: 100
+          dpd_timeout_seconds: 40
+          dpd_timeout_action: clear
+          startup_action: add
+      ansible.builtin.assert:
+        that: _ega_tunnel | dict2items | selectattr('key', 'in', _ega_pinned) | items2dict == _ega_pinned
+        fail_msg: The VPN connection does not carry the pinned tunnel options.
+
+    - name: Read the VPN project's VPCs
+      amazon.aws.ec2_vpc_net_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_vpn_project }}"
+      register: _ega_vpn_vpcs
+
+    - name: Read the VPN project's main route tables
+      # The emulator's implicit main route tables carry no tags; scope by VPC and
+      # association.main instead, as the WireGuard case does.
+      amazon.aws.ec2_vpc_route_table_info:
+        region: "{{ _ega_region }}"
+        filters:
+          vpc-id: "{{ _ega_vpn_vpcs.vpcs | map(attribute='id') | list }}"
+          "association.main": ["true"]
+      register: _ega_vpn_rts
+
+    - name: Require the VPN transport's VPC routes
+      vars:
+        _ega_routes: "{{ _ega_vpn_rts.route_tables | map(attribute='routes') | flatten }}"
+      ansible.builtin.assert:
+        that:
+          - _ega_vpn_rts.route_tables | length == 2
+          - _ega_routes | selectattr('destination_cidr_block', 'equalto', '10.44.44.1/32')
+             | map(attribute='transit_gateway_id') | select('string') | list | length == 2
+          - _ega_routes | selectattr('destination_cidr_block', 'equalto', '10.44.45.1/32')
+             | map(attribute='transit_gateway_id') | select('string') | list | length == 2
+          - _ega_routes | selectattr('destination_cidr_block', 'match', '^10[.]44[.]') | selectattr('network_interface_id', 'string') | list | length == 0
+        fail_msg: The on-premises /32 routes must target the TGW in both VPC route tables, with no ENI route.
+
+    - name: Reprovision the VPN project without teardown
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-ipsec.yml"
+          - "{{ _ega_collection }}/playbooks/provision-aws.yml"
+          - --skip-tags
+          - ssh_wait
+          - -e
+          - "evpn_aws_ami={{ _ega_ami_id }}"
+      register: _ega_vpn_refuse
+      changed_when: false
+      failed_when: false
+
+    - name: Require reprovisioning to be refused before any mutation
+      ansible.builtin.assert:
+        that:
+          - _ega_vpn_refuse.rc != 0
+          - (_ega_vpn_refuse.stdout ~ _ega_vpn_refuse.stderr) is search('A project VPN already exists')
+        fail_msg: Reprovisioning a project VPN must be refused before creating anything.
+
+    - name: Run the VPN handoff entry point
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-ipsec.yml"
+          - "{{ playbook_dir }}/vpn-handoff.yml"
+      register: _ega_handoff
+      changed_when: false
+      failed_when: false
+
+    - name: Require the handoff to succeed
+      ansible.builtin.assert:
+        that:
+          - _ega_handoff.rc == 0
+          - (_ega_handoff.stdout ~ _ega_handoff.stderr) is search('EGA-HANDOFF-OK')
+          - (_ega_handoff.stdout ~ _ega_handoff.stderr) is not search('(?i)preshared')
+        fail_msg: The vpn_handoff entry point did not produce a matching, secret-free handoff.
+
+    - name: Run the VPN status entry point expecting DOWN tunnels
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-ipsec.yml"
+          - "{{ playbook_dir }}/vpn-status.yml"
+          - -e
+          - "evpn_aws_vpn_status_retries=2 evpn_aws_vpn_status_delay=1"
+      register: _ega_status
+      changed_when: false
+      failed_when: false
+
+    - name: Require the status check to report unhealthy tunnels
+      ansible.builtin.assert:
+        that:
+          - _ega_status.rc != 0
+          - (_ega_status.stdout ~ _ega_status.stderr) is search('must be UP')
+          - (_ega_status.stdout ~ _ega_status.stderr) is search('DOWN')
+        fail_msg: The vpn_status entry point must fail with the DOWN telemetry the emulator reports.
+
+    - name: Tear the VPN project down
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-ipsec.yml"
+          - "{{ _ega_collection }}/playbooks/teardown-aws.yml"
+      register: _ega_vpn_teardown
+      changed_when: false
+      failed_when: false
+
+    - name: Require the VPN teardown to succeed
+      ansible.builtin.assert:
+        that: _ega_vpn_teardown.rc == 0
+        fail_msg: >-
+          VPN teardown failed (rc {{ _ega_vpn_teardown.rc }}):
+          {{ _ega_vpn_teardown.stderr_lines | default([]) | select('search', 'fatal') | list | last | default('see lane log') }}
+
+    - name: Assert the VPN project is empty
+      vars:
+        _ega_project: "{{ _ega_vpn_project }}"
+      ansible.builtin.include_tasks: assert-empty.yml
+
+    # ── Case 3: injected mid-run failure ────────────────────────────
+    - name: Stat the generated inventory before the failing run
+      ansible.builtin.stat:
+        path: "{{ _ega_collection }}/inventory/hosts.yml"
+        checksum_algorithm: sha256
+      register: _ega_inventory_before
+
+    - name: Assume the failure-injection role
+      ansible.builtin.command:
+        argv:
+          - aws
+          - sts
+          - assume-role
+          - --role-arn
+          - "arn:aws:iam::{{ _ega_emulator_account }}:role/{{ _ega_fis_role }}"
+          - --role-session-name
+          - ega-failure-case
+          - --query
+          - Credentials
+          - --output
+          - json
+      changed_when: false
+      register: _ega_assumed
+      no_log: true
+
+    - name: Write the failure-injection role credentials to a scratch profile
+      # boto3 refuses a profile together with session-token environment variables,
+      # so the faulted run reads this profile instead.
+      vars:
+        _ega_assumed_creds: "{{ _ega_assumed.stdout | from_json }}"
+      ansible.builtin.copy:
+        content: |
+          [fis]
+          aws_access_key_id = {{ _ega_assumed_creds.AccessKeyId }}
+          aws_secret_access_key = {{ _ega_assumed_creds.SecretAccessKey }}
+          aws_session_token = {{ _ega_assumed_creds.SessionToken }}
+        dest: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/fis-credentials"
+        mode: "0600"
+      no_log: true
+
+    - name: List failure-injection templates
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - list-experiment-templates
+          - --query
+          - "experimentTemplates[?description=='{{ _ega_fis_description }}'].id"
+          - --output
+          - text
+      changed_when: false
+      register: _ega_templates
+
+    - name: Start the failure-injection experiment
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - start-experiment
+          - --experiment-template-id
+          - "{{ _ega_templates.stdout | trim }}"
+          - --client-token
+          - ega-failure-case-1
+          - --query
+          - experiment.id
+          - --output
+          - text
+      changed_when: true
+      register: _ega_experiment
+
+    - name: Settle the experiment so its fault is published
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - get-experiment
+          - --id
+          - "{{ _ega_experiment.stdout | trim }}"
+          - --query
+          - experiment.state.status
+          - --output
+          - text
+      changed_when: false
+      register: _ega_experiment_state
+      until: _ega_experiment_state.stdout | trim != 'pending'
+      retries: 10
+      delay: 1
+
+    - name: Provision under the injected CreateVpnConnection fault
+      # The role's credentials are the fault's target: every call before the VPN
+      # creation runs normally, then CreateVpnConnection answers InternalError.
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-failure.yml"
+          - "{{ _ega_collection }}/playbooks/provision-aws.yml"
+          - --skip-tags
+          - ssh_wait
+          - -e
+          - "evpn_aws_ami={{ _ega_ami_id }}"
+      environment:
+        AWS_PROFILE: fis
+        AWS_SHARED_CREDENTIALS_FILE: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/fis-credentials"
+      register: _ega_fault_provision
+      changed_when: false
+      failed_when: false
+
+    - name: Stop the failure-injection experiment
+      ansible.builtin.command:
+        argv:
+          - aws
+          - fis
+          - stop-experiment
+          - --id
+          - "{{ _ega_experiment.stdout | trim }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Require the injected failure to cut provisioning at VPN creation
+      ansible.builtin.assert:
+        that:
+          - _ega_fault_provision.rc != 0
+          - (_ega_fault_provision.stdout ~ _ega_fault_provision.stderr) is search('Create VPN connection')
+          - (_ega_fault_provision.stdout ~ _ega_fault_provision.stderr) is search('InternalError')
+        fail_msg: >-
+          The injected CreateVpnConnection fault did not stop provisioning.
+          rc={{ _ega_fault_provision.rc }};
+          {{ (_ega_fault_provision.stdout_lines | default([]) | select('search', 'fatal|ERROR|Create VPN') | list)[-6:] | join(' | ') }}
+          stderr-tail: {{ (_ega_fault_provision.stderr_lines | default([]))[-4:] | join(' | ') }}
+
+    - name: Read the partial state the failing run left
+      amazon.aws.ec2_vpc_net_info:
+        region: "{{ _ega_region }}"
+        filters:
+          "tag:Project": "{{ _ega_vpn_project }}"
+      register: _ega_fault_vpcs
+
+    - name: Read the partial state's customer gateways
+      ansible.builtin.command:
+        argv:
+          - aws
+          - ec2
+          - describe-customer-gateways
+          - --region
+          - "{{ _ega_region }}"
+          - --filters
+          - Name=tag:Project,Values={{ _ega_vpn_project }}
+          - --query
+          - CustomerGateways[?State==`available`].CustomerGatewayId
+          - --output
+          - json
+      changed_when: false
+      register: _ega_fault_cgws
+
+    - name: Stat the generated inventory after the failing run
+      ansible.builtin.stat:
+        path: "{{ _ega_collection }}/inventory/hosts.yml"
+        checksum_algorithm: sha256
+      register: _ega_inventory_after
+
+    - name: Require the cut point and its partial state
+      ansible.builtin.assert:
+        that:
+          - _ega_fault_vpcs.vpcs | length == 2
+          - (_ega_fault_cgws.stdout | from_json) | length >= 1
+          - _ega_inventory_after.stat.checksum == _ega_inventory_before.stat.checksum
+        fail_msg: >-
+          The failing run must leave the VPCs and a customer gateway behind (for teardown) and
+          must not regenerate the inventory.
+
+    - name: Tear the partial state down with the minimal inventory
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-teardown.yml"
+          - "{{ _ega_collection }}/playbooks/teardown-aws.yml"
+      register: _ega_fault_teardown
+      changed_when: false
+      failed_when: false
+
+    - name: Require teardown of the partial state with only project and Region
+      ansible.builtin.assert:
+        that: _ega_fault_teardown.rc == 0
+        fail_msg: >-
+          Teardown of the partial state failed (rc {{ _ega_fault_teardown.rc }}):
+          {{ _ega_fault_teardown.stderr_lines | default([]) | select('search', 'fatal') | list | last | default('see lane log') }}
+
+    - name: Assert the VPN project is empty after the failure case
+      vars:
+        _ega_project: "{{ _ega_vpn_project }}"
+      ansible.builtin.include_tasks: assert-empty.yml

@@ -1,0 +1,19 @@
+---
+# Minimal context for the teardown-independence case: a non-VPN transport and no
+# VPN inputs, proving teardown needs only the project tag and Region — including
+# for a partial run left by the AWS VPN case's injected failure.
+all:
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    evpn_transport_type: wireguard
+    evpn_transport_mtu_mode: unsafe
+    evpn_wireguard_port: 51820
+    evpn_preflight_accept_internet_mode_limits: true
+    evpn_preflight_workload_mtu: 1300
+    evpn_aws_region: us-west-2
+    evpn_aws_project_name: ega-mol-vpn
+    evpn_aws_admin_cidr: 198.51.100.7/32
+    evpn_aws_ssh_key_name: ega-molecule-key
+  hosts:
+    localhost:
+      ansible_connection: local

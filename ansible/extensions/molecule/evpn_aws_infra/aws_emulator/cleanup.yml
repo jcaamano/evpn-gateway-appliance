@@ -1,0 +1,12 @@
+---
+# Molecule's cleanup phase (success path). The lane runner always runs the
+# finalize playbook afterwards, which stops the emulator container and re-checks
+# emptiness, so a converge failure also cleans up: see run_aws_emulator.sh.
+- name: Nothing to clean in the success path
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Note where cleanup happens
+      ansible.builtin.debug:
+        msg: The runner's finalize step (test/e2e/run_aws_emulator.sh) stops the emulator and re-checks emptiness.

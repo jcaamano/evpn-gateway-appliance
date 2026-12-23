@@ -1,0 +1,45 @@
+---
+# Same shape as inventory-ipsec.yml but with fresh tunnel inside networks: the
+# emulator never releases a deleted VPN connection's TunnelInsideCidr
+# allocations, so the injected-failure case cannot reuse the VPN case's CIDRs
+# (aws-emulator-provisioning-spec.md evidence table).
+all:
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    evpn_transport_type: aws_vpn
+    evpn_transport_mtu_mode: unsafe
+    evpn_preflight_accept_internet_mode_limits: true
+    evpn_preflight_workload_mtu: 1300
+    evpn_aws_region: us-west-2
+    evpn_aws_project_name: ega-mol-vpn
+    evpn_aws_admin_cidr: 198.51.100.7/32
+    evpn_aws_ami: ""
+    evpn_aws_ssh_key_name: ega-molecule-key
+  hosts:
+    localhost:
+      ansible_connection: local
+  children:
+    onprem:
+      vars:
+        evpn_aws_vpn_bgp_asn: 64512
+      hosts:
+        appliance-a:
+          ansible_host: 127.0.0.1
+          ansible_connection: local
+          evpn_trunk_interface: trunk0
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 65044
+          evpn_aws_vpn_customer_gateway_ip: 52.95.100.10 # public-safe: ok
+          evpn_aws_vpn_tunnels:
+            - inside_cidr: 169.254.30.0/30
+            - inside_cidr: 169.254.30.4/30
+        appliance-b:
+          ansible_host: 127.0.0.1
+          ansible_connection: local
+          evpn_trunk_interface: trunk0
+          evpn_bgp_ip: 10.44.45.1
+          evpn_bgp_asn: 65045
+          evpn_aws_vpn_customer_gateway_ip: 52.95.100.11 # public-safe: ok
+          evpn_aws_vpn_tunnels:
+            - inside_cidr: 169.254.31.0/30
+            - inside_cidr: 169.254.31.4/30

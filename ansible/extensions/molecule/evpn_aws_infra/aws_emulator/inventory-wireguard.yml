@@ -1,0 +1,32 @@
+---
+# Synthetic controller-only inventories for the AWS Emulator lifecycle cases.
+# Appliance hosts are guarded (connection local, nothing listens): provisioning
+# never contacts them, and every input is synthetic (TEST-NET and RFC 5737-style
+# ranges). us-west-2 is the one Region the emulator's behavior is checked
+# against, and the one Region an emulator instance serves.
+all:
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    evpn_transport_type: wireguard
+    evpn_transport_mtu_mode: unsafe
+    evpn_wireguard_port: 51820
+    evpn_preflight_accept_internet_mode_limits: true
+    evpn_preflight_workload_mtu: 1300
+    evpn_aws_region: us-west-2
+    evpn_aws_project_name: ega-mol-wg
+    evpn_aws_admin_cidr: 198.51.100.7/32
+    # The prepare phase discovers an image the emulator serves and injects the ID.
+    evpn_aws_ami: ""
+    evpn_aws_ssh_key_name: ega-molecule-key
+  hosts:
+    localhost:
+      ansible_connection: local
+  children:
+    onprem:
+      hosts:
+        appliance-a:
+          ansible_host: 127.0.0.1
+          ansible_connection: local
+          evpn_trunk_interface: trunk0
+          evpn_bgp_ip: 10.44.44.1
+          evpn_bgp_asn: 65044

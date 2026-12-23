@@ -48,7 +48,7 @@
       - --customer-gateway-id
       - "{{ _evpn_aws_infra_vpn_cgw_create.stdout | trim }}"
       - --transit-gateway-id
-      - "{{ _evpn_aws_infra_tgw.stdout | trim }}"
+      - "{{ _evpn_aws_infra_tgw }}"
       - --options
       - "{{ _evpn_aws_infra_vpn_options_json }}"
       - --tag-specifications

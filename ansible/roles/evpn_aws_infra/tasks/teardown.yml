@@ -27,12 +27,23 @@
     wait: true
   when: _evpn_aws_infra_instances.instances | length > 0
 
-- name: Find TGW attachments
-  amazon.aws.ec2_transit_gateway_vpc_attachment_info:
+# Scope attachments by the project's Transit Gateways, not by their own tags: AWS refuses
+# to delete a TGW while any attachment exists, so every attachment on a project TGW must go,
+# including one a failed or foreign run left untagged.
+- name: Find Transit Gateways
+  amazon.aws.ec2_transit_gateway_info:
     region: "{{ evpn_aws_region }}"
     filters:
       "tag:Project": "{{ evpn_aws_project_name }}"
+  register: _evpn_aws_infra_tgws
+
+- name: Find TGW attachments on the project Transit Gateways
+  amazon.aws.ec2_transit_gateway_vpc_attachment_info:
+    region: "{{ evpn_aws_region }}"
+    filters:
+      transit-gateway-id: "{{ _evpn_aws_infra_tgws.transit_gateways | map(attribute='transit_gateway_id') | list }}"
   register: _evpn_aws_infra_tgw_attachments
+  when: _evpn_aws_infra_tgws.transit_gateways | length > 0
 
 - name: Delete TGW attachments
   amazon.aws.ec2_transit_gateway_vpc_attachment:
@@ -40,17 +51,10 @@
     state: absent
     region: "{{ evpn_aws_region }}"
     wait: true
-  loop: "{{ _evpn_aws_infra_tgw_attachments.attachments }}"
+  loop: "{{ _evpn_aws_infra_tgw_attachments.attachments | default([]) }}"
   loop_control:
     label: "{{ item.transit_gateway_attachment_id }}"
-  when: _evpn_aws_infra_tgw_attachments.attachments | length > 0
-
-- name: Find Transit Gateways
-  amazon.aws.ec2_transit_gateway_info:
-    region: "{{ evpn_aws_region }}"
-    filters:
-      "tag:Project": "{{ evpn_aws_project_name }}"
-  register: _evpn_aws_infra_tgws
+  when: _evpn_aws_infra_tgw_attachments.attachments | default([]) | length > 0
 
 - name: Delete Transit Gateways
   amazon.aws.ec2_transit_gateway:

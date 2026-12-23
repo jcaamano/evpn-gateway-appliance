@@ -1,0 +1,97 @@
+---
+# Included by converge/verify with _ega_project set. Asserts teardown left no
+# live project resources behind. VPN connections keep deleted-state tombstones
+# on the emulator, so only non-deleted ones count.
+- name: Read the project's remaining VPCs
+  amazon.aws.ec2_vpc_net_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+  register: _ega_empty_vpcs
+
+- name: Read the project's remaining TGWs
+  amazon.aws.ec2_transit_gateway_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+  register: _ega_empty_tgws
+
+- name: Read the project's remaining instances
+  amazon.aws.ec2_instance_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+      instance-state-name: [pending, running, stopping, stopped]
+  register: _ega_empty_instances
+
+- name: Read the project's remaining subnets
+  amazon.aws.ec2_vpc_subnet_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+  register: _ega_empty_subnets
+
+- name: Read the project's remaining security groups
+  amazon.aws.ec2_security_group_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+  register: _ega_empty_sgs
+
+- name: Read the project's remaining IGWs
+  amazon.aws.ec2_vpc_igw_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+  register: _ega_empty_igws
+
+- name: Read the project's remaining customer gateways
+  ansible.builtin.command:
+    argv:
+      - aws
+      - ec2
+      - describe-customer-gateways
+      - --region
+      - "{{ _ega_region }}"
+      - --filters
+      - Name=tag:Project,Values={{ _ega_project }}
+      - --query
+      - CustomerGateways[?State==`available`].CustomerGatewayId
+      - --output
+      - json
+  changed_when: false
+  register: _ega_empty_cgws
+
+- name: Read the project's remaining VPN connections
+  amazon.aws.ec2_vpc_vpn_info:
+    region: "{{ _ega_region }}"
+    filters:
+      "tag:Project": "{{ _ega_project }}"
+      "tag:Name": "{{ _ega_project }}-vpn-*"
+  register: _ega_empty_vpns
+  no_log: true
+
+- name: Require the project to be empty
+  vars:
+    _ega_live_tgws: "{{ _ega_empty_tgws.transit_gateways | rejectattr('state', 'equalto', 'deleted') | list }}"
+    _ega_live_vpns: "{{ _ega_empty_vpns.vpn_connections | rejectattr('state', 'equalto', 'deleted') | list }}"
+    _ega_live_cgws: "{{ _ega_empty_cgws.stdout | from_json }}"
+  ansible.builtin.assert:
+    that:
+      - _ega_empty_vpcs.vpcs | length == 0
+      - _ega_live_tgws | length == 0
+      - _ega_empty_instances.instances | length == 0
+      - _ega_empty_subnets.subnets | length == 0
+      - _ega_empty_sgs.security_groups | length == 0
+      - _ega_empty_igws.internet_gateways | length == 0
+      - _ega_live_cgws | length == 0
+      - _ega_live_vpns | length == 0
+    fail_msg: >-
+      {{ _ega_project }} still has live resources after teardown: VPCs
+      {{ _ega_empty_vpcs.vpcs | map(attribute='id') | list }}, TGWs {{ _ega_live_tgws | map(attribute='transit_gateway_id') | list }},
+      instances {{ _ega_empty_instances.instances | map(attribute='instance_id') | list }},
+      subnets {{ _ega_empty_subnets.subnets | map(attribute='id') | list }},
+      security groups {{ _ega_empty_sgs.security_groups | map(attribute='group_id') | list }},
+      internet gateways {{ _ega_empty_igws.internet_gateways | map(attribute='internet_gateway_id') | list }},
+      customer gateways {{ _ega_live_cgws }},
+      VPNs {{ _ega_live_vpns | map(attribute='vpn_connection_id') | list }}.
