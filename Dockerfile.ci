@@ -96,12 +96,33 @@ RUN dnf install -y podman-remote skopeo openssh-clients iproute iputils tcpdump 
 # on the controller (this image, not the instance), so the molecule lane needs it here; baked at build
 # (not pulled at lane runtime) because the lanes must run disconnected. Pinned for a reproducible image —
 # the EE derives the same dep unpinned from ansible.utils. The static checks don't exercise it.
+# boto3: the opt-in evpn_aws_infra/aws_emulator molecule scenario runs the amazon.aws
+# modules in this interpreter (the lane's controller); pinned to the version the scenario
+# was verified against. The static checks don't exercise it.
 RUN pip install --no-cache-dir \
         pytest==8.3.4 \
         pytest-testinfra==10.2.2 \
         molecule==26.9.0 \
         molecule-plugins[podman]==26.11.0 \
-        netaddr==1.3.0
+        netaddr==1.3.0 \
+        boto3==1.43.108
+
+# AWS CLI v2 for the same opt-in scenario: the evpn_aws_infra role's VPN lifecycle
+# tasks call the CLI on the controller. The CLI tracks the latest v2 (mirrors the
+# emulator image's latest-package rule); the emulator itself is never pinned.
+# unzip preserves the archive's executable bits (python -m zipfile does not).
+RUN case "$(uname -m)" in \
+        x86_64) arch=x86_64 ;; \
+        aarch64) arch=aarch64 ;; \
+        *) echo "unsupported aws-cli architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac && \
+    dnf install -y unzip && \
+    tmp="$(mktemp -d)" && \
+    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${arch}.zip" -o "$tmp/awscliv2.zip" && \
+    unzip -q "$tmp/awscliv2.zip" -d "$tmp" && \
+    "$tmp/aws/install" && \
+    rm -rf "$tmp" && \
+    aws --version
 
 # Prime ansible-test sanity's per-test virtualenvs (they depend only on ansible-test's pins,
 # so a stub collection suffices and source changes keep the cache), so the sanity check runs

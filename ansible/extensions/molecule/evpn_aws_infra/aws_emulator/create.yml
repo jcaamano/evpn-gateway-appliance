@@ -1,0 +1,129 @@
+---
+# Molecule's create phase: start the scenario's sole platform, a fresh AWS
+# Emulator sibling container, from EGA_AWS_EMULATOR_IMAGE on the host runtime
+# (the podman CLI targets the lane's rootful socket via CONTAINER_HOST; the
+# controller shares the host network namespace). HTTPS is published on a
+# per-run free host loopback port — the emulator writes that port into its
+# config and credentials, so both sides of the publish must match.
+#
+# Per-run state lives under the lane's host-visible work mount: the emulator
+# writes its CA, config and per-run credentials into a bind-mounted directory
+# there, and state.json records the port for the later phases (prepare,
+# converge, verify, cleanup, destroy all read it lazily).
+- name: Start the AWS Emulator platform
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _ega_image: "{{ lookup('ansible.builtin.env', 'EGA_AWS_EMULATOR_IMAGE') }}"
+    _ega_name: ega-aws-emulator
+  tasks:
+    - name: Require the work mount and the emulator image reference
+      ansible.builtin.assert:
+        that:
+          - _ega_work_dir | length > 0
+          - _ega_image | length > 0
+        fail_msg: >-
+          create needs EGA_WORK_DIR (run.sh mounts and exports it) and
+          EGA_AWS_EMULATOR_IMAGE (run_remote.sh builds it with make
+          aws-emulator-image when the molecule lane runs without a prebuilt
+          reference, or a prebuilt reference already in the target store is
+          supplied).
+
+    - name: Pick a free host loopback port
+      # Binding here reserves the host port the sibling container will publish
+      # on: the controller shares the host network namespace, so this probe
+      # sees exactly what the container will see.
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - >-
+            import socket;
+            s = socket.socket();
+            s.bind(("127.0.0.1", 0));
+            print(s.getsockname()[1]);
+            s.close()
+      changed_when: false
+      register: _ega_port_pick
+
+    - name: Set the per-run emulator facts
+      ansible.builtin.set_fact:
+        _ega_port: "{{ _ega_port_pick.stdout | trim }}"
+        _ega_dir: "{{ _ega_work_dir }}/aws-emulator/{{ _ega_port_pick.stdout | trim }}"
+
+    - name: Clear stale per-run scratch state
+      # Fresh state per run: a previously crashed run may have left its scratch
+      # directory behind. Its container is removed next.
+      ansible.builtin.file:
+        path: "{{ _ega_work_dir }}/aws-emulator"
+        state: absent
+
+    - name: Remove a stale emulator container
+      ansible.builtin.command:
+        argv: [podman, rm, -f, "{{ _ega_name }}"]
+      changed_when: false
+      failed_when: false
+
+    - name: Create the emulator's per-run configuration directory
+      # The emulator (image user 1000) writes its CA, config and per-run
+      # credentials here through the bind mount below; the directory must be
+      # writable by that user. The :z mount label lets the confined emulator
+      # container and the privileged controller share the tree.
+      ansible.builtin.file:
+        path: "{{ _ega_dir }}"
+        state: directory
+        owner: 1000
+        group: 1000
+        mode: "0755"
+
+    - name: Start the emulator container
+      # Loopback-only publish, telemetry off, no writable layer: the emulator
+      # keeps state in memory and writes only its per-run credential material,
+      # which the bind mount carries to the work dir the controller reads.
+      ansible.builtin.command:
+        argv:
+          - podman
+          - run
+          - -d
+          - --rm
+          - --name
+          - "{{ _ega_name }}"
+          - --cap-drop
+          - ALL
+          - --security-opt
+          - no-new-privileges
+          - --read-only
+          - --user
+          - 1000:1000
+          - -e
+          - EMULATOR_TELEMETRY=off
+          - -p
+          - "127.0.0.1:{{ _ega_port }}:{{ _ega_port }}"
+          - -v
+          - "{{ _ega_dir }}:/home/emulator/.aws/emulator/{{ _ega_port }}:z"
+          - "{{ _ega_image }}"
+          - -p
+          - "{{ _ega_port }}"
+      register: _ega_run
+
+    - name: Wait for the emulator health endpoint
+      # Also proves the controller can reach the loopback-published port.
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sf
+          - --cacert
+          - "{{ _ega_dir }}/ca.pem"
+          - "https://127.0.0.1:{{ _ega_port }}/__admin/health"
+      changed_when: false
+      register: _ega_health
+      until: _ega_health.rc == 0
+      retries: 60
+      delay: 1
+
+    - name: Record the per-run state for the later phases
+      ansible.builtin.copy:
+        content: "{{ {'port': _ega_port, 'name': _ega_name} | to_nice_json }}\n"
+        dest: "{{ _ega_state_file }}"
+        mode: "0644"

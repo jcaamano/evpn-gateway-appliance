@@ -6,14 +6,11 @@
   connection: local
   gather_facts: false
   vars:
-    _ega_emulator_port: 9593
-    _ega_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
-    _ega_emulator_dir: "{{ _ega_home }}/.aws/emulator/{{ _ega_emulator_port }}"
     _ega_region: us-west-2
     _ega_wg_project: ega-mol-wg
     _ega_vpn_project: ega-mol-vpn
   environment:
-    AWS_ENDPOINT_URL: "https://127.0.0.1:{{ _ega_emulator_port }}"
+    AWS_ENDPOINT_URL: "{{ _ega_emulator_url }}"
     AWS_SHARED_CREDENTIALS_FILE: "{{ _ega_emulator_dir }}/emulator_credentials"
     AWS_CONFIG_FILE: "{{ _ega_emulator_dir }}/config"
     AWS_CA_BUNDLE: "{{ _ega_emulator_dir }}/ca.pem"

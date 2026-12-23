@@ -199,10 +199,15 @@ of its own and builds nothing. `run_remote.sh` is what builds and stages those i
 - `EGA_E2E_SRC` — bind a repo checkout over the image's baked `/src` for live dev (default
   unset → use the baked `/src`; the image is the artifact under test in CI).
 - `EGA_RUNTIME_SOCK` — host podman socket (default `/run/podman/podman.sock`).
+- `EGA_AWS_EMULATOR_IMAGE` — AWS Emulator image for the `evpn_aws_infra/aws_emulator`
+  Molecule scenario (molecule lane only; see run_molecule/run_remote headers).
+  run_remote.sh builds it on the lane host when the molecule lane runs without a reference,
+  and it must be resolvable by the runtime behind `EGA_RUNTIME_SOCK`.
 
-`EGA_E2E_IMAGE`, `EGA_NODE_IMAGE` and `EGA_EE_IMAGE` default to the tags `make` stamps on
-locally-built images (`make ci-image` / `ee-image` / `nested-ci-appliance-image`), so once
-you've built them locally you can run `run.sh` without setting any of those three. CI, where the
+`EGA_E2E_IMAGE`, `EGA_NODE_IMAGE`, `EGA_EE_IMAGE` and `EGA_AWS_EMULATOR_IMAGE` default to the
+tags `make` stamps on locally-built images (`make ci-image` / `ee-image` /
+`nested-ci-appliance-image` / `aws-emulator-image`), so once you've built them locally you can
+run `run.sh` without setting any of those four. CI, where the
 images are registry pullspecs/digests, sets them explicitly.
 
 ### Usage
@@ -359,6 +364,31 @@ Scenarios live under `ansible/extensions/molecule/` (see the Layout above). Set 
 to one nested path or a comma-separated list, for example
 `EGA_SCENARIOS=evpn_onprem_appliance/nm_networking/default,evpn_onprem_appliance/nm_networking/modify`.
 Unset or empty runs all scenarios. The Molecule lane does not use `EGA_STAGE`.
+
+### AWS Emulator scenario (`evpn_aws_infra/aws_emulator`)
+
+Controller-only AWS lifecycle lane against a local [AWS
+Emulator](https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html): no
+appliance container, no cloud credentials. Its sole Molecule platform is the emulator container
+itself — `create` starts it as a sibling on the lane host's runtime from `EGA_AWS_EMULATOR_IMAGE`
+and publishes HTTPS on a per-run host loopback port; `destroy` removes it and the per-run scratch
+state. `cleanup` tears both test projects down through the real teardown playbook and re-asserts
+emptiness on the success path and after a failed case (molecule runs cleanup+destroy on failure).
+
+```bash
+# run_remote.sh builds the emulator image on the lane host (needs network):
+EGA_SCENARIOS=evpn_aws_infra/aws_emulator FRR_IMAGE=<frr> NODE_EXPORTER_IMAGE=<ne> \
+test/e2e/run_molecule.sh
+
+# Disconnected / prebuilt: the reference must already be in the target Podman store
+# (build it there first with `make aws-emulator-image`); no build fallback exists:
+EGA_SCENARIOS=evpn_aws_infra/aws_emulator EGA_AWS_EMULATOR_IMAGE=localhost/aws-emulator:latest \
+FRR_IMAGE=<frr> NODE_EXPORTER_IMAGE=<ne> test/e2e/run_molecule.sh
+```
+
+The scenario seeds a FIS experiment that fails `CreateVpnConnection` mid-provisioning and
+requires teardown of the partial state with only project and Region. The appliance SSH readiness
+waits (tag `ssh_wait`) are the only skipped tasks. Its README records the measured emulator gaps.
 
 The `deploy/teardown` scenario deploys the on-prem appliance and relay, then
 invokes the shipped teardown playbook twice. An inventory-only workload peer

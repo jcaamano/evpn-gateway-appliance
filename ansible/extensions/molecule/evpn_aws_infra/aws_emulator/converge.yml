@@ -16,10 +16,6 @@
   connection: local
   gather_facts: false
   vars:
-    _ega_emulator_port: 9593
-    _ega_emulator_url: "https://127.0.0.1:{{ _ega_emulator_port }}"
-    _ega_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
-    _ega_emulator_dir: "{{ _ega_home }}/.aws/emulator/{{ _ega_emulator_port }}"
     _ega_region: us-west-2
     _ega_fis_role: ega-molecule-fis
     _ega_fis_description: Fail CreateVpnConnection for the ega role
@@ -55,15 +51,13 @@
       register: _ega_health
       failed_when: false
 
-    - name: Require the emulator when the lane is explicitly requested
+    - name: Require the emulator the create phase started
+      # Explicitly selected scenario: a missing emulator is a failure, not a skip.
       ansible.builtin.fail:
-        msg: No healthy AWS Emulator on {{ _ega_emulator_url }}; start one with test/e2e/run_aws_emulator.sh.
-      when:
-        - lookup('ansible.builtin.env', 'EGA_AWS_EMULATOR_REQUIRED') | length > 0
-        - _ega_health.rc != 0
-
-    - name: Stop here when no emulator serves and none was required
-      ansible.builtin.meta: end_host
+        msg: >-
+          No healthy AWS Emulator on {{ _ega_emulator_url }} (port from
+          {{ _ega_state_file }}) — the create phase did not leave a working
+          emulator container behind.
       when: _ega_health.rc != 0
 
     - name: Discover an image the emulator serves

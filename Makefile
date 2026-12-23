@@ -39,7 +39,7 @@ container-default: ci-image
 else
 # Forward the named goals into a single container run: the first builds the image and
 # runs them, the rest are no-ops. The appliance targets build on the host.
-FWD := $(filter-out ci-image ee-image appliance-image ci-appliance-image nested-ci-appliance-image,$(MAKECMDGOALS))
+FWD := $(filter-out ci-image ee-image appliance-image ci-appliance-image nested-ci-appliance-image aws-emulator-image,$(MAKECMDGOALS))
 ifneq ($(FWD),)
 .PHONY: $(FWD)
 $(firstword $(FWD)): ci-image
@@ -109,3 +109,17 @@ nested-ci-appliance-image: ci-appliance-image
 		--build-arg APPLIANCE_IMAGE=$(APPLIANCE_IMAGE) \
 		-t "$(NESTED_CI_TAG)" \
 		image/rhel10
+
+# AWS Emulator image (test/e2e/Dockerfile.aws-emulator) for the opt-in
+# evpn_aws_infra/aws_emulator Molecule scenario. Host-side: the scenario creates the
+# emulator as a sibling container on the lane host's runtime, so the image must land in
+# that host's store — run_remote.sh's build step calls this on the lane host when the
+# scenario is selected and no prebuilt EGA_AWS_EMULATOR_IMAGE is supplied. Always the
+# latest stock package; never pin a version. The build needs network access; a
+# disconnected run uses a prebuilt reference already in the target store.
+AWS_EMULATOR_IMAGE ?= localhost/aws-emulator:latest
+
+.PHONY: aws-emulator-image
+aws-emulator-image:
+	@test -n "$(CONTAINER_ENGINE)" || { echo "no podman/docker found" >&2; exit 1; }
+	$(CONTAINER_ENGINE) build -f test/e2e/Dockerfile.aws-emulator -t $(AWS_EMULATOR_IMAGE) test/e2e

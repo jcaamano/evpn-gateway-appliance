@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# molecule lane entry point: the evpn_onprem_appliance role's Molecule suite (converge, idempotence,
+# molecule lane entry point: the roles' Molecule suite (converge, idempotence,
 # ownership-reconcile, reboot, teardown). A thin, named wrapper over run_remote.sh — the shared lane
 # core — selecting the molecule entrypoint, which also skips the EE build (molecule drives the role
 # with the CI image's own ansible, not the shipped EE). All env (SSH_REMOTE, FRR_IMAGE, …) passes

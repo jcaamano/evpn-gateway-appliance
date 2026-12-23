@@ -1,7 +1,9 @@
 # AWS provisioning modules and emulator lifecycle tests
 
-**Status:** The module migration and the controller-only AWS Emulator lifecycle lane described
-here are implemented on this branch and measured against AWS Emulator `1.0.1367` (commit
+**Status:** The module migration and the controller-only lifecycle lane are implemented on this
+branch, and the lane runs through the shared Molecule harness
+([section 3](#3-build-the-molecule-scenario-and-add-only-measured-fixtures)), measured against
+AWS Emulator `1.0.1367` (commit
 `dc9cc800f0b8f8c8904f3e325157074d5517a3c8`, release date 2026-12-23): see
 [measured evidence](#measured-evidence) and the [lifecycle lane](#aws-emulator-lifecycle-lane).
 The retained-CLI decisions and coverage limits below are the recorded outcomes. This addresses
@@ -118,20 +120,41 @@ Never make cleanup depend on the old provisioning process's facts or use a blank
 
 ## 3. Build the Molecule scenario and add only measured fixtures
 
-- Put the controller-only scenario under [`ansible/extensions/molecule/`](../../../ansible/extensions/molecule/), for
-  example `evpn_aws_infra/aws_emulator`. Follow the existing native localhost validation scenarios. Use the real
-  provision/teardown playbooks, with synthetic inventory and per-run scratch state; no appliance container, SSH key
-  material from the host or Podman socket. Expose one documented opt-in invocation from the collection root (the
-  scenario selector is `-s evpn_aws_infra/aws_emulator` in collection mode) and verify it from a fresh checkout.
-  Account for the existing live-host runner's `--all` path: keep emulator cases out of that default selection or
-  explicitly provision their prerequisites there. A missing emulator or a skipped requested case must not pass.
-- Start once per isolated case or use separate ports/owned processes per concurrent run. `prepare` seeds prerequisites;
-  `converge` invokes provisioning; `verify` checks AWS readback and parses the emitted inventory with `ansible-inventory`;
-  `cleanup` invokes teardown independently and checks resources before stopping the emulator. Arrange cleanup on
-  converge/verify failure too, using a test wrapper with a finalizer if Molecule stops the sequence early. Preserve
-  the original failure and report cleanup failure separately. Shut down only the owned process and remove only its
-  scratch state. Do not run Molecule provisioning `idempotence`; test repeated teardown instead. Use a narrow task tag
-  on the appliance SSH waits and skip that tag only in this scenario; do not skip EC2/VPN API waits or validations.
+- Run the scenario through the existing harness like every other scenario (no special selection
+  handling — a review decision, 2026-12-23):
+  [`run_molecule.sh`](../../../test/e2e/run_molecule.sh) → [`run_remote.sh`](../../../test/e2e/run_remote.sh) →
+  [`run.sh`](../../../test/e2e/run.sh) → [`entrypoint_molecule.sh`](../../../test/e2e/entrypoint_molecule.sh).
+  `EGA_SCENARIOS=evpn_aws_infra/aws_emulator` narrows a run to it; unset or empty runs the whole
+  suite including it. `EGA_AWS_EMULATOR_IMAGE` is a required molecule-lane input, treated exactly
+  like `EGA_NODE_IMAGE` (a `run.sh` default pointing at the tag `make aws-emulator-image` stamps).
+  Remove the standalone runner and its missing-emulator no-op once the harness invocation is verified.
+- Put the image recipe in `test/e2e/Dockerfile.aws-emulator` and expose `make aws-emulator-image` using the existing
+  container build conventions. Build the latest stock release. When the Molecule lane runs, have `run_remote.sh`'s
+  existing `build.sh` step call the target on the lane host if `EGA_AWS_EMULATOR_IMAGE` is unset (the build is cheap
+  and the reference will normally be supplied anyway). Forward the resulting local image reference, or the supplied
+  prebuilt pullspec, through `run.sh` to the entrypoint on both local and SSH paths. Use the prebuilt image as-is and
+  do not fall back to a build if it is unusable. Document that the prebuilt reference must be in the target Podman
+  store before a disconnected run; the build path needs network access. A direct `run.sh` invocation uses the supplied
+  image reference, so callers can use the same Make target beforehand. The default suite uses no emulator image.
+- `entrypoint_molecule.sh` only passes the prepared image reference to the selected scenario; image builds stay
+  in the host build phase. Verify AWS CLI v2 and boto3 (in Ansible's controller interpreter) in the pinned CI image
+  and bake any missing test dependencies there. Keep Molecule dependency downloads disabled.
+- Define the emulator as the scenario's sole Molecule platform. `create` starts a fresh sibling container on the
+  existing Podman socket and exposes HTTPS only on a per-run host loopback port. The controller already shares
+  the host network namespace via `run.sh`; verify loopback reachability and use the existing host-visible work
+  mount for run-private CA, configuration and credentials. `prepare` checks health and emulator identity with
+  CLI and SDK before seeding; `converge` and `verify` run the existing lifecycle assertions through the real
+  playbooks on localhost, with guarded synthetic inventory. Reuse the entrypoint's writable collection copy and
+  `ANSIBLE_COLLECTIONS_PATH`. Replace the standalone runner's host-profile workarounds and global Molecule reset
+  with fresh scenario state and one test-local AWS environment for each credential context (ordinary and FIS).
+  Keep emulator-only endpoint and credentials, CA verification, metadata disabled, and the identity guard.
+- Keep the finalizer in Molecule: `cleanup` runs the independent teardown playbook and asserts resource absence
+  while the emulator is still reachable; `destroy` removes only the scenario-owned container and scratch state.
+  Verify whether the pinned Molecule version runs both phases after a converge or verify failure. If it stops
+  early, the entrypoint invokes the scenario's Molecule cleanup and destroy actions, preserving the original
+  exit status and reporting cleanup errors separately. Ensure destroy is attempted even when cleanup fails and
+  works after a partial create. Do not run provisioning `idempotence`; test repeated teardown instead. Skip only
+  the cloud appliance SSH readiness tasks using `ssh_wait`; keep all EC2/VPN API waits and validations enabled.
 - Begin with zero API fixtures. Add a fixture only for a gap reproduced on stock, with an operation, exact selector,
   expected AWS response, observed emulator result and condition for removal. Prefer exercising stock writes, tags,
   filters and deletes. For a response-fidelity gap, use a test-only request-aware EC2 Query adapter: pass through
@@ -166,13 +189,18 @@ Never make cleanup depend on the old provisioning process's facts or use a blank
 | Independent teardown | Run with only project/region, also with a non-VPN transport selected for a partial VPN run. Verify project VPNs and VPN attachments are gone before deleting dependent resources. Check no remaining active owned instances, CGWs, attachments, TGW, SGs, subnets, IGWs or VPCs (plus additional resources if on the #98 layout). Verify foreign-project resources survive, and second teardown is a successful no-op for mutations. |
 | Failure and recovery | Pass the cut-point tests with demonstrably present partial resources, no hidden AWS writes after preflight failure, and actual cleanup before emulator shutdown. Reprovision the cleaned project once to show recovery. Capture a useful failure message without secret-bearing task results. |
 
-Run `make check OFFLINE=1 USE_IMAGE=0` in the linked worktree, the selected emulator scenario(s), and an installed
-collection smoke of the normal entry points. Report stock and fixture-backed results separately with versions, commands
-and known gaps. Run unprivileged without cloud credentials; keep the default offline source gate free of emulator
-downloads/background services. A CI job can invoke the documented opt-in lane once its runtime prerequisites are
-validated; a release gate or CI infrastructure rollout needs separate evidence. The migration is complete when each
-operation above is converted with parity evidence or has a documented reason to retain CLI, and all required cases
-have executable assertions and reported results.
+Run `make check OFFLINE=1 USE_IMAGE=0` in the linked worktree and an installed collection smoke of the normal entry
+points. For the harness migration, run the opt-in lane with a pre-staged image on the disconnected substrate and
+check pullspec forwarding through both local and SSH paths. Exercise the `run_remote.sh` build step on a connected
+host with no pullspec, the default suite without an emulator image, and an explicit request with an unusable prebuilt
+reference. Confirm that only the no-pullspec opt-in run invokes `make aws-emulator-image`.
+Repeat the opt-in run on the same substrate to catch stale state. Force an unexpected converge or verify failure
+and confirm teardown readback precedes emulator removal and the lane still fails. Report stock and fixture-backed
+results separately with versions, commands and known gaps. The emulator platform needs no privilege and uses no
+cloud credentials; the shared harness uses its existing rootful Podman substrate. Keep the default offline source
+gate free of emulator downloads/background services. A release gate or CI infrastructure rollout needs separate
+evidence. The migration is complete when each operation above has parity evidence or a documented reason to retain
+CLI, and all required cases have executable assertions and reported results.
 
 ## Scope boundaries
 
@@ -210,30 +238,60 @@ from documentation.
 | Teardown | Tag-filtered discovery per resource type; VPN checks for every transport | Works, except `DescribeTransitGatewayVpcAttachments` rejects `tag:*` filters | Teardown scopes attachments by the project TGW IDs (fixture-free); also correct on AWS |
 | Deleted VPN connections | Inside CIDRs are released on deletion (AWS behavior) | **Never released**: `CreateVpnConnection` rejects a CIDR any deleted connection still holds | The injected-failure case uses fresh inside CIDRs; same-CIDR reprovisioning after teardown is not representable on stock |
 | Failure injection | FIS `aws:fis:inject-api-internal-error` fails targeted operations for a role's credentials | Works: the experiment role needs trust for `fis.amazonaws.com`, an `ec2:InjectApiError` grant scoped by `ec2:FisActionId` and `ec2:*` for the provisioning calls; the fault is live after a reporting call (get-experiment) settles it; boto3 refuses a profile together with session-token environment variables, so the lane writes the assumed-role credentials to a scratch profile file | The deterministic cut point is `CreateVpnConnection`; provisioning under the role reaches it and stops there |
-| Molecule phase environment | Phase processes inherit a clean credential context | A controller credential context can reach them (an exported `AWS_PROFILE`, observed via a login-shell wrapper inside the molecule chain); unset `ANSIBLE_COLLECTIONS_PATH` interpolates to the literal `None` through the shared `extensions/molecule/config.yml` | Every phase pins `AWS_PROFILE: default` and the runner exports `ANSIBLE_COLLECTIONS_PATH`; the phases also set `AWS_PROFILE: default` in their play `environment:` |
+| Standalone Molecule phase environment | Phase processes inherit a clean credential context | The standalone run inherited an exported `AWS_PROFILE`; unset `ANSIBLE_COLLECTIONS_PATH` interpolated to `None` in shared config | The standalone lane pins the ordinary profile and supplies the collections path. Recheck under the CI entrypoint before carrying those overrides forward. |
 
 ## AWS Emulator lifecycle lane
 
-- [`test/e2e/run_aws_emulator.sh`](../../../test/e2e/run_aws_emulator.sh) builds and owns the
-  emulator container (latest package, telemetry off, loopback port 9593), runs the
-  `evpn_aws_infra/aws_emulator` Molecule scenario and always finalizes: both projects are torn
-  down through the real teardown playbook, re-checked for emptiness, and the container stopped,
-  with the scenario's and the finalizer's results reported separately. It needs docker, network
-  access to build the image, the AWS CLI v2, molecule and a Python with boto3; no cloud
-  credentials.
+The lane now runs through the existing molecule harness:
+[`run_molecule.sh`](../../../test/e2e/run_molecule.sh) →
+[`run_remote.sh`](../../../test/e2e/run_remote.sh) →
+[`run.sh`](../../../test/e2e/run.sh) →
+[`entrypoint_molecule.sh`](../../../test/e2e/entrypoint_molecule.sh), like every other scenario:
+`EGA_SCENARIOS=evpn_aws_infra/aws_emulator` narrows a run to it, and the no-selector default
+suite includes it. `EGA_AWS_EMULATOR_IMAGE` is a required molecule-lane input treated exactly
+like `EGA_NODE_IMAGE` (a `run.sh` default pointing at the tag `make aws-emulator-image` stamps);
+a run without a usable reference fails in the create phase with an error naming the remedy.
+
+- The emulator image recipe is [`test/e2e/Dockerfile.aws-emulator`](../../../test/e2e/Dockerfile.aws-emulator)
+  (latest stock package, never a pinned version), built by `make aws-emulator-image`. When the
+  molecule lane runs and `EGA_AWS_EMULATOR_IMAGE` is unset, `run_remote.sh`'s build
+  step builds it on the lane host (needs network); a supplied prebuilt reference is forwarded
+  through `run.sh` and used as-is, with no build fallback — a disconnected run requires the
+  reference to be in the target Podman store already. The CI image bakes the scenario's other
+  test dependencies (AWS CLI v2, boto3).
 - The scenario
   ([`ansible/extensions/molecule/evpn_aws_infra/aws_emulator/`](../../../ansible/extensions/molecule/evpn_aws_infra/aws_emulator/))
-  runs the real provision/teardown playbooks against a scratch collection copy with synthetic
-  guarded inventories: WireGuard (provision → full readback → generated-inventory assertions →
+  defines the emulator container as its sole Molecule platform: `create` starts it as a sibling
+  on the lane host's runtime from the prepared image reference, publishing HTTPS on a per-run
+  free host loopback port, with the per-run CA, config and credentials under the host-visible
+  work mount; `destroy` removes only that container and scratch state. It then runs the real
+  provision/teardown playbooks against a scratch collection copy with synthetic guarded
+  inventories: WireGuard (provision → full readback → generated-inventory assertions →
   teardown twice → emptiness), AWS VPN (provision → VPN/tunnel/route assertions → reprovision
   refusal → handoff → bounded status failure → teardown → emptiness) and the FIS-injected
   `CreateVpnConnection` failure (partial state → unchanged inventory → teardown with a minimal
-  non-VPN inventory → emptiness). The appliance SSH waits (tag `ssh_wait`) are the only skipped
-  tasks. Its README records the run contract.
-- In the molecule `--all` lane the scenario is a documented no-op without a runner-provided
-  emulator; the runner sets `EGA_AWS_EMULATOR_REQUIRED=1`, which turns a missing emulator into a
-  failure. A release-gate rollout is not part of this change: it needs the lane's runtime
-  prerequisites in CI first.
+  non-VPN inventory → emptiness). The cloud appliance SSH readiness waits (tag `ssh_wait`) are
+  the only skipped tasks. Its README records the run contract.
+- Finalizing stays inside Molecule: `prepare` proves the emulator identity through the CLI and
+  the SDK before seeding; `cleanup` tears both projects down through the real teardown playbook
+  and re-asserts emptiness while the emulator is still reachable, on the success path and after
+  a failed case (molecule 26.9 runs the failed scenario's cleanup and destroy with
+  `destroy=always`, its default). A failing cleanup phase skips that destroy and leaves the
+  container for the next run's `create` to remove; the entrypoint adds no handling of its own.
+  No provisioning `idempotence`; repeated teardown is tested instead. A release-gate rollout is
+  not part of this change: it needs the lane's runtime prerequisites in CI first.
 - Not covered here (still open): the status-`UP` path, same-CIDR reprovisioning after teardown,
   `ec2_vpc_net` on the emulator, the `deploy.yml` handoff-merge expression, live appliance
   forwarding and real AWS. WireGuard remains dev/test.
+
+Verified on the branch (2026-12-23, after the review simplifications: no scenario- or
+image-special-casing in the lane scripts, the scenario runs in the default suite, and
+`EGA_AWS_EMULATOR_IMAGE` is a plain required lane input with a `run.sh` default): the scenario
+passes end to end twice on a rerun with a genuinely fresh `create`; a `create` failure still runs
+Molecule's cleanup and destroy with no container or scratch leak; `make aws-emulator-image`
+builds from the live LTS/latest stream; and a direct `run.sh` invocation with a prebuilt
+reference passes the full lifecycle inside the pinned CI image (ansible-core 2.21.4,
+amazon.aws 11.5.0, molecule 26.9.0, boto3, AWS CLI v2). The `run_remote.sh` transport around it
+(base-image export, local registry, appliance build) is unchanged pre-existing machinery and was
+not rerun end to end on the verification host; only its new `make aws-emulator-image` call was
+exercised directly.

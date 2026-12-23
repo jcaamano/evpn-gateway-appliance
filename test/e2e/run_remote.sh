@@ -32,6 +32,13 @@
 #       comma-separated scenario names and lifecycle stage passed through
 #       to the target. entrypoint_e2e.sh discovers all scenario definitions by default.
 #       e2e deploy/destroy require one explicitly selected scenario.
+#   EGA_AWS_EMULATOR_IMAGE
+#       AWS Emulator image for the molecule lane's opt-in evpn_aws_infra/aws_emulator
+#       scenario. Unset on the molecule lane -> the build step builds it on the target
+#       with `make aws-emulator-image` (needs network on the target). Set -> used as-is
+#       and must already be resolvable by the target's runtime (a prebuilt image in its
+#       store for a disconnected run); there is no build fallback. The e2e lane ignores
+#       it.
 set -euo pipefail
 
 # This script installs nothing -- provisioning handles tools. skopeo does the base-image export
@@ -57,6 +64,21 @@ readonly CI_IMAGE="${CI_IMAGE:-containers-storage:localhost/evpn-gateway-applian
 readonly EGA_ENTRYPOINT="${EGA_ENTRYPOINT:-entrypoint_e2e.sh}"
 if [[ "${EGA_ENTRYPOINT}" == entrypoint_molecule.sh ]]; then build_ee=0; else build_ee=1; fi
 readonly build_ee
+
+# The molecule lane's opt-in AWS Emulator scenario needs an emulator image in the target's
+# store. Build it there when no prebuilt reference is supplied (EGA_AWS_EMULATOR_IMAGE); a
+# supplied reference is forwarded as-is, with no build fallback (a disconnected run pre-stages
+# it in the target store). Keep the built tag in sync with the Makefile's AWS_EMULATOR_IMAGE
+# default.
+readonly EGA_AWS_EMULATOR_IMAGE="${EGA_AWS_EMULATOR_IMAGE:-}"
+if [[ "${EGA_ENTRYPOINT}" == entrypoint_molecule.sh && -z "${EGA_AWS_EMULATOR_IMAGE}" ]]; then
+    build_aws_emulator=1
+    ega_aws_emulator_image=localhost/aws-emulator:latest
+else
+    build_aws_emulator=0
+    ega_aws_emulator_image="${EGA_AWS_EMULATOR_IMAGE}"
+fi
+readonly build_aws_emulator ega_aws_emulator_image
 
 # Pull secret for the skopeo export, used only if the file exists (public base images need
 # none). Pass REGISTRY_AUTH_FILE to point at a specific secret (CI); defaults to the local
@@ -164,11 +186,15 @@ EOF
 
 # build.sh: build the appliance images (:ci parent + vfs :nested-ci child) and, for the e2e lane,
 # the EE on the target, using the passed-in CI image and the base images in the local registry.
-# build_ee (derived from the entrypoint) gates the EE build; the molecule lane skips it. Written
-# in two parts so build_ee is injected from here while the body stays a literal (quoted) heredoc.
+# build_ee (derived from the entrypoint) gates the EE build; the molecule lane skips it. The AWS
+# Emulator image (build_aws_emulator) is built whenever the molecule lane runs without a prebuilt
+# reference; it lands directly in the target's store, which is where the scenario's create phase
+# resolves it. Written in three parts so the flags are injected from here while the body stays a
+# literal (quoted) heredoc.
 cat > "${WORK}/build.sh" <<EOF
 #!/usr/bin/env bash
 build_ee=${build_ee}
+build_aws_emulator=${build_aws_emulator}
 EOF
 cat >> "${WORK}/build.sh" <<'EOF'
 set -euo pipefail
@@ -182,6 +208,12 @@ cd /tmp/ega/build
 # from the local registry. Only the e2e lane consumes the EE.
 if [ "$build_ee" = 1 ]; then
     EGA_EE_BASE="${reg}/openshift/centos:stream10" make ee-image
+fi
+# The AWS Emulator image for the molecule lane's opt-in scenario: built when the lane runs
+# without a prebuilt reference. Needs network (the LTS/latest RPM); disconnected runs pass
+# EGA_AWS_EMULATOR_IMAGE pointing at an image already in this store.
+if [ "$build_aws_emulator" = 1 ]; then
+    make aws-emulator-image
 fi
 # Appliance nested-ci image (:ci parent + vfs child) via the make targets. The bases come from
 # the on-VM local registry, so override them to its paths; the host engine pulls them as FROM
@@ -197,7 +229,8 @@ EOF
 
 # lane.sh: run the selected lane (repo-default image tags, so no EGA_* image overrides). Pin the
 # artifact dir so we know where to collect from; run.sh makes it world-readable on exit. Scenario
-# selection is handled by entrypoint_e2e.sh, not by this transport wrapper.
+# selection is handled by the entrypoints, not by this transport wrapper. The AWS Emulator image
+# reference (empty unless the scenario needs one) rides run.sh's env into the container.
 cat > "${WORK}/lane.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -207,6 +240,7 @@ EGA_WORK_DIR="/tmp/ega/work" \
 EGA_ENTRYPOINT="${EGA_ENTRYPOINT}" \
 EGA_SCENARIOS="${EGA_SCENARIOS:-}" \
 EGA_STAGE="${EGA_STAGE:-full}" \
+EGA_AWS_EMULATOR_IMAGE="${ega_aws_emulator_image}" \
 bash test/e2e/run.sh
 EOF
 

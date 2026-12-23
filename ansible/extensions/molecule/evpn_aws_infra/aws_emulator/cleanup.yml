@@ -1,12 +1,104 @@
 ---
-# Molecule's cleanup phase (success path). The lane runner always runs the
-# finalize playbook afterwards, which stops the emulator container and re-checks
-# emptiness, so a converge failure also cleans up: see run_aws_emulator.sh.
-- name: Nothing to clean in the success path
+# Molecule's cleanup phase: the lane finalizer, run on BOTH the success path
+# (sequence: ... verify -> cleanup -> destroy) and molecule's failure path
+# (a failed converge/verify triggers cleanup+destroy while the emulator is
+# still up). Tearing both projects down through the real teardown playbook and
+# re-asserting emptiness catches leaked resources a case failure would
+# otherwise hide; the failure's own exit status is preserved by molecule, and
+# destroy (container removal) runs after this phase either way.
+#
+# When the emulator is unreachable — molecule also runs cleanup after a
+# failure before create started — there is nothing to finalize, so the phase
+# stops cleanly instead of failing.
+- name: Finalize the AWS Emulator lifecycle lane
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    _ega_region: us-west-2
+    _ega_wg_project: ega-mol-wg
+    _ega_vpn_project: ega-mol-vpn
+    _ega_collection: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ega-collection"
+  environment:
+    AWS_ENDPOINT_URL: "{{ _ega_emulator_url }}"
+    AWS_SHARED_CREDENTIALS_FILE: "{{ _ega_emulator_dir }}/emulator_credentials"
+    AWS_CONFIG_FILE: "{{ _ega_emulator_dir }}/config"
+    AWS_CA_BUNDLE: "{{ _ega_emulator_dir }}/ca.pem"
+    AWS_EC2_METADATA_DISABLED: "true"
+    AWS_REGION: "{{ _ega_region }}"
+    AWS_DEFAULT_REGION: "{{ _ega_region }}"
+    AWS_PAGER: ""
+    # A controller credential context (a login profile, an exported AWS_PROFILE)
+    # must not reach the tasks: the emulator config's default profile is the only
+    # valid identity for this run.
+    AWS_PROFILE: default
+    ANSIBLE_ROLES_PATH: "{{ _ega_collection }}/roles"
+    ANSIBLE_NOCOLOR: "1"
   tasks:
-    - name: Note where cleanup happens
-      ansible.builtin.debug:
-        msg: The runner's finalize step (test/e2e/run_aws_emulator.sh) stops the emulator and re-checks emptiness.
+    - name: Check the emulator health endpoint
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sf
+          - --cacert
+          - "{{ _ega_emulator_dir }}/ca.pem"
+          - "{{ _ega_emulator_url }}/__admin/health"
+      changed_when: false
+      register: _ega_health
+      failed_when: false
+
+    - name: Nothing to finalize without a running emulator
+      ansible.builtin.meta: end_host
+      when: _ega_health.rc != 0
+
+    - name: Copy the collection for the teardown runs
+      # Converge already made this scratch copy; re-copy so cleanup also works
+      # after a converge that failed before reaching it.
+      ansible.builtin.command:
+        argv:
+          - cp
+          - -a
+          - "{{ playbook_dir }}/../../../../."
+          - "{{ _ega_collection }}"
+      changed_when: false
+
+    - name: Tear the WireGuard project down
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-wireguard.yml"
+          - "{{ _ega_collection }}/playbooks/teardown-aws.yml"
+      register: _ega_wg_teardown
+      changed_when: false
+      failed_when: false
+
+    - name: Tear the VPN project down with the minimal inventory
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -i
+          - "{{ playbook_dir }}/inventory-teardown.yml"
+          - "{{ _ega_collection }}/playbooks/teardown-aws.yml"
+      register: _ega_vpn_teardown
+      changed_when: false
+      failed_when: false
+
+    - name: Require both teardowns to have run clean
+      ansible.builtin.assert:
+        that:
+          - _ega_wg_teardown.rc == 0
+          - _ega_vpn_teardown.rc == 0
+        fail_msg: >-
+          Cleanup teardown failed: wireguard rc {{ _ega_wg_teardown.rc }},
+          vpn rc {{ _ega_vpn_teardown.rc }} — the emulator still holds project resources.
+
+    - name: Assert the WireGuard project is empty
+      vars:
+        _ega_project: "{{ _ega_wg_project }}"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/assert-empty.yml"
+
+    - name: Assert the VPN project is empty
+      vars:
+        _ega_project: "{{ _ega_vpn_project }}"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/assert-empty.yml"

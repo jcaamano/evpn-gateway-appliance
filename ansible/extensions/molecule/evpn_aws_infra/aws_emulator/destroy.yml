@@ -1,0 +1,32 @@
+---
+# Molecule's destroy phase: remove only what this scenario owns — the emulator
+# sibling container and its per-run scratch state under the work mount. Runs on
+# the success path (last step of the sequence), on molecule's own failure path
+# (destroy=always), and from the entrypoint's best-effort fallback after a
+# failed cleanup phase — so it must tolerate a missing container and missing
+# state (a partial create) and stay idempotent.
+- name: Remove the AWS Emulator platform
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _ega_name: ega-aws-emulator
+  tasks:
+    - name: Require the work mount
+      ansible.builtin.assert:
+        that: _ega_work_dir | length > 0
+        fail_msg: destroy needs EGA_WORK_DIR (run.sh mounts and exports it).
+
+    - name: Stop the emulator container
+      # No state lookup on purpose: this must also work after a create that
+      # never wrote state.json. The container name is fixed, so removing by
+      # name covers every partial-create shape.
+      ansible.builtin.command:
+        argv: [podman, rm, -f, "{{ _ega_name }}"]
+      changed_when: false
+      failed_when: false
+
+    - name: Remove the per-run scratch state
+      ansible.builtin.file:
+        path: "{{ _ega_work_dir }}/aws-emulator"
+        state: absent

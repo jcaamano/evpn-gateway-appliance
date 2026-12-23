@@ -1,0 +1,33 @@
+# AWS Emulator image for the opt-in evpn_aws_infra/aws_emulator Molecule scenario
+# (test/e2e/entrypoint_molecule.sh; plans/context/evpn-aws/aws-emulator-provisioning-spec.md).
+#
+# Built by `make aws-emulator-image` on the lane host: run_remote.sh's build step calls it
+# when the scenario is explicitly selected and no prebuilt EGA_AWS_EMULATOR_IMAGE was
+# supplied. Always the latest stock package from the LTS/latest stream — never pin a
+# version: security fixes and new coverage ship only in the latest release. The build needs
+# network access; a disconnected run uses a prebuilt image already in the target Podman
+# store (there is no build fallback there).
+#
+# The emulator serves HTTPS on 9297 inside the container. The scenario's create phase
+# publishes it on a per-run host loopback port and bind-mounts the emulator's per-run
+# CA, config and credentials directory from the lane's host-visible work mount.
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal
+RUN case "$(uname -m)" in \
+        x86_64) pkg=x86_64 ;; \
+        aarch64) pkg=aarch64 ;; \
+        *) echo "unsupported aws-emulator architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSLo /tmp/aws-emulator.rpm \
+       "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-${pkg}.rpm" \
+    && rpm -i /tmp/aws-emulator.rpm \
+    && rm /tmp/aws-emulator.rpm \
+    && mkdir -p /home/emulator \
+    && chown 1000:1000 /home/emulator
+# The scenario runs the container as this user; HOME holds only the per-run
+# ~/.aws/emulator/<port> directory the create phase bind-mounts in. State is in
+# memory only, so the container needs no writable layer (--read-only).
+USER 1000
+ENV HOME=/home/emulator
+ENV PATH=/opt/aws-emulator/bin:$PATH
+EXPOSE 9297
+ENTRYPOINT ["aws-emulator", "-b", "0.0.0.0"]

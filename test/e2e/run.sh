@@ -19,6 +19,15 @@
 #   EGA_SCENARIOS     comma-separated scenario names; entrypoint discovers all by default
 #   EGA_STAGE         full (deploy+validate+teardown) | deploy (leave up) | destroy  [default: full]
 #                     e2e deploy/destroy require one explicit EGA_SCENARIOS name
+#   EGA_AWS_EMULATOR_IMAGE
+#                     AWS Emulator image for the evpn_aws_infra/aws_emulator Molecule
+#                     scenario (molecule lane; the e2e lane ignores it). run_remote.sh
+#                     builds it on the target with `make aws-emulator-image` when the
+#                     molecule lane runs and no reference is supplied (needs network);
+#                     a supplied reference is used as-is and must already be resolvable
+#                     by the target's runtime (a prebuilt image in its store for a
+#                     disconnected run) — there is no build fallback.
+#                     [default: localhost/aws-emulator:latest, the tag make stamps]
 #   EGA_E2E_SRC       bind this repo checkout over the image's baked /src for live dev of the
 #                     harness (topology/inventory/entrypoint/tests) — NOT the collection,
 #                     which comes from EGA_EE_IMAGE. (default: unset -> use the baked /src)
@@ -31,6 +40,7 @@ EGA_WORK_DIR="${EGA_WORK_DIR:-/tmp/ega/work}"
 EGA_ARTIFACT_DIR="${EGA_ARTIFACT_DIR:-/tmp/ega/artifact}"
 EGA_SCENARIOS="${EGA_SCENARIOS:-}"
 EGA_STAGE="${EGA_STAGE:-full}"
+EGA_AWS_EMULATOR_IMAGE="${EGA_AWS_EMULATOR_IMAGE:-localhost/aws-emulator:latest}"
 # The in-container script this lane runs. Defaults to the e2e entrypoint so a direct call
 # (and the live Prow wiring) stays unchanged; run_molecule.sh sets entrypoint_molecule.sh.
 EGA_ENTRYPOINT="${EGA_ENTRYPOINT:-entrypoint_e2e.sh}"
@@ -100,6 +110,7 @@ rc=0
 	-e "EGA_WORK_DIR=$EGA_WORK_DIR" \
 	-e "EGA_ARTIFACT_DIR=$EGA_ARTIFACT_DIR" \
 	-e "EGA_STAGE=$EGA_STAGE" \
+	-e "EGA_AWS_EMULATOR_IMAGE=$EGA_AWS_EMULATOR_IMAGE" \
 	-w /src/test/e2e \
 	"$EGA_E2E_IMAGE" ./"$EGA_ENTRYPOINT" || rc=$?
 

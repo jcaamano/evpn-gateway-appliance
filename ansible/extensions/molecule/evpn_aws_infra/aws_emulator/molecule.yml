@@ -1,17 +1,28 @@
 ---
 # Controller-only AWS lifecycle scenario against a local AWS Emulator
-# (plans/context/evpn-aws/aws-emulator-provisioning-spec.md). Run it through
-# test/e2e/run_aws_emulator.sh, which owns the emulator container; running it
-# directly without one no-ops unless EGA_AWS_EMULATOR_REQUIRED is set.
+# (plans/context/evpn-aws/aws-emulator-provisioning-spec.md). Runs through the
+# molecule lane (test/e2e/run_molecule.sh) like every other scenario;
+# EGA_SCENARIOS=evpn_aws_infra/aws_emulator narrows a run to it.
 #
-# No appliance container, no cloud credentials, no Podman socket. The appliance
-# SSH readiness waits are the only skipped tasks (tag ssh_wait); every AWS call
-# and validation runs.
+# The scenario's sole platform is the AWS Emulator container itself: `create`
+# starts it as a SIBLING on the host runtime (the podman CLI targets the lane's
+# rootful socket via CONTAINER_HOST) from EGA_AWS_EMULATOR_IMAGE, publishing
+# HTTPS on a per-run free host loopback port. The controller shares the host
+# network namespace, so 127.0.0.1:<port> reaches it. `destroy` removes only
+# that container and the per-run scratch state.
+#
+# No appliance container, no cloud credentials: the emulator vends its own
+# per-run keys, and provisioning never contacts the synthetic appliances. The
+# appliance SSH readiness waits are the only skipped tasks (tag ssh_wait);
+# every AWS call and validation runs.
 driver:
   name: default
   options:
     managed: false
-platforms: []
+platforms:
+  # Documentation only under the default driver (managed: false): the create
+  # and destroy playbooks own the emulator container's lifecycle.
+  - name: ega-aws-emulator
 ansible:
   env:
     # The scenario playbooks use amazon.aws modules directly, and the ansible-compat
@@ -23,16 +34,41 @@ ansible:
     # pointing at this run's endpoint and credentials, is the only valid identity.
     AWS_PROFILE: default
 provisioner:
+  inventory:
+    group_vars:
+      all:
+        # The per-run emulator state, shared by every phase: create writes
+        # <EGA_WORK_DIR>/aws-emulator/state.json (port, container name); the
+        # other phases read it lazily. All phase playbooks run on the
+        # controller (localhost), which sees the work mount at the same path
+        # as the host, where the emulator writes its per-run CA, config and
+        # credentials. The raw lookup may arrive already JSON-native (core
+        # converts template results that look like JSON) or as a string, and
+        # is None when the file is missing (errors='ignore'; default's second
+        # argument also converts that None), so the state handles both.
+        _ega_work_dir: "{{ lookup('ansible.builtin.env', 'EGA_WORK_DIR') }}"
+        _ega_state_file: "{{ _ega_work_dir }}/aws-emulator/state.json"
+        _ega_state_raw: "{{ lookup('ansible.builtin.file', _ega_state_file, errors='ignore') | default('', true) }}"
+        _ega_state: >-
+          {{ _ega_state_raw if (_ega_state_raw is mapping)
+             else ((_ega_state_raw | from_json) if (_ega_state_raw | default('') | length > 0) else {}) }}
+        _ega_emulator_port: "{{ _ega_state.port | default('') }}"
+        _ega_emulator_url: "https://127.0.0.1:{{ _ega_emulator_port }}"
+        _ega_emulator_dir: "{{ _ega_work_dir }}/aws-emulator/{{ _ega_emulator_port }}"
   playbooks:
+    create: create.yml
     prepare: prepare.yml
     converge: converge.yml
     verify: verify.yml
     cleanup: cleanup.yml
+    destroy: destroy.yml
 scenario:
   test_sequence:
     - dependency
     - syntax
+    - create
     - prepare
     - converge
     - verify
     - cleanup
+    - destroy

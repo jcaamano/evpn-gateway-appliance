@@ -1,21 +1,43 @@
 # evpn_aws_infra/aws_emulator
 
 Controller-only AWS lifecycle tests against a local [AWS Emulator](https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html).
-No appliance container, no cloud credentials, no Podman socket: the emulator vends
+No appliance container, no cloud credentials: the emulator vends
 its own per-run keys, and provisioning never contacts the synthetic appliances.
-Run it through the lane entry point, which owns the emulator container:
+
+Runs through the molecule lane (`test/e2e/run_molecule.sh`), like every other
+scenario; `EGA_SCENARIOS=evpn_aws_infra/aws_emulator` narrows a run to it. The
+lane prepares the emulator image — run_remote.sh builds it on the lane host
+with `make aws-emulator-image` when no prebuilt reference is supplied, or a
+supplied `EGA_AWS_EMULATOR_IMAGE` reference is used as-is:
 
 ```bash
-test/e2e/run_aws_emulator.sh
+# run_remote.sh builds the emulator image on the lane host (needs network):
+EGA_SCENARIOS=evpn_aws_infra/aws_emulator FRR_IMAGE=<frr> NODE_EXPORTER_IMAGE=<ne> \
+test/e2e/run_molecule.sh
+
+# Disconnected / prebuilt: the reference must already be in the target Podman
+# store (build it there first with `make aws-emulator-image`); there is no
+# build fallback:
+EGA_SCENARIOS=evpn_aws_infra/aws_emulator EGA_AWS_EMULATOR_IMAGE=localhost/aws-emulator:latest \
+FRR_IMAGE=<frr> NODE_EXPORTER_IMAGE=<ne> test/e2e/run_molecule.sh
 ```
 
-The runner builds the `aws-emulator` image (always the latest package; never a
-pinned version), starts it on loopback port 9593 with telemetry off, runs this
-scenario, and always finalizes: both projects are torn down through the real
-teardown playbook, re-checked for emptiness, and the container is stopped — also
-when a case fails, with the scenario's and the finalizer's results reported
-separately. Prerequisites: docker, network access to build the image, the AWS
-CLI v2, molecule, and a Python with boto3 for the `amazon.aws` modules.
+A run without a usable image reference fails in the create phase — there is no
+build fallback in the container.
+
+The scenario's sole Molecule platform is the emulator container: `create`
+starts it as a sibling container on the lane host's runtime (latest stock
+package, telemetry off, loopback-only publish on a per-run port) and records
+the per-run port in the lane work mount; the emulator's per-run CA, config and
+credentials land there too, so every phase reads them from a stable path.
+`prepare` proves the emulator identity through the CLI and the SDK before
+seeding the EC2 key pair and the FIS failure-injection role and template.
+`cleanup` tears both projects down through the real teardown playbook and
+asserts emptiness while the emulator is still reachable — on the success path
+and after a failed case (molecule runs cleanup+destroy on failure; the
+entrypoint adds one idempotent destroy pass when a failing cleanup phase would
+otherwise leak the container). `destroy` removes only the scenario-owned
+container and scratch state.
 
 ## Cases
 
@@ -59,7 +81,3 @@ Recorded with the evidence table in the
 - Molecule phase processes may inherit a credential context (for example an
   exported `AWS_PROFILE`) from the controller: every phase pins
   `AWS_PROFILE` to the emulator config's default profile.
-
-Running the scenario through the molecule `--all` lane (the live-host CI lane)
-without a runner-provided emulator is a documented no-op; the runner sets
-`EGA_AWS_EMULATOR_REQUIRED=1`, which turns a missing emulator into a failure.

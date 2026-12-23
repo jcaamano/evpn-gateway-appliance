@@ -1,17 +1,16 @@
 ---
-# Seed the AWS Emulator lifecycle cases. The runner (test/e2e/run_aws_emulator.sh)
-# owns the emulator container; this phase seeds emulator-side state (key pair and
-# the FIS failure-injection role and template). Converge re-checks the emulator
-# and re-derives its local inputs, so each phase stands on its own.
+# Seed the AWS Emulator lifecycle cases. The create phase owns the emulator
+# container and writes the per-run state (state.json) that every phase reads;
+# this phase proves the emulator is healthy and serves the fixed emulator
+# identity through both the CLI and the SDK (botocore) path, then seeds the
+# emulator-side state the cases need: the EC2 key pair and the FIS
+# failure-injection role and experiment template. Converge re-checks the
+# emulator, so each phase stands on its own.
 - name: Seed the AWS Emulator lifecycle scenario
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
-    _ega_emulator_port: 9593
-    _ega_emulator_url: "https://127.0.0.1:{{ _ega_emulator_port }}"
-    _ega_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
-    _ega_emulator_dir: "{{ _ega_home }}/.aws/emulator/{{ _ega_emulator_port }}"
     _ega_region: us-west-2
     _ega_fis_role: ega-molecule-fis
     # The emulator serves every request as this account (public-safe: ok — fixed emulator identity).
@@ -43,25 +42,29 @@
       register: _ega_health
       failed_when: false
 
-    - name: Require the emulator when the lane is explicitly requested
+    - name: Require the emulator the create phase started
+      # This scenario is opt-in and explicitly selected, so a missing emulator
+      # is a lane wiring failure, not a skip condition.
       ansible.builtin.fail:
         msg: >-
-          No healthy AWS Emulator on {{ _ega_emulator_url }}. Start one with
-          test/e2e/run_aws_emulator.sh, which builds and owns the container.
-      when:
-        - lookup('ansible.builtin.env', 'EGA_AWS_EMULATOR_REQUIRED') | length > 0
-        - _ega_health.rc != 0
-
-    - name: Stop here when no emulator serves and none was required
-      ansible.builtin.meta: end_host
+          No healthy AWS Emulator on {{ _ega_emulator_url }} (port from
+          {{ _ega_state_file }}): the create phase did not leave a working
+          emulator container behind. Check its podman run log in the lane output.
       when: _ega_health.rc != 0
 
-    - name: Require the emulator account identity
+    - name: Require the emulator account identity through the CLI
       ansible.builtin.command:
         argv: [aws, sts, get-caller-identity, --query, Account, --output, text]
       changed_when: false
       register: _ega_account
       failed_when: _ega_account.stdout | trim != _ega_emulator_account
+
+    - name: Require the emulator account identity through the SDK
+      # The amazon.aws modules the cases use go through botocore: prove that
+      # path, including the per-run CA bundle, before anything depends on it.
+      amazon.aws.ec2_vpc_net_info:
+        region: "{{ _ega_region }}"
+      register: _ega_sdk_check
 
     - name: Seed the EC2 key pair
       ansible.builtin.command:
